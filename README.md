@@ -63,6 +63,7 @@ On first use, the agent panel offers to download the T3 Code engine (about 550 M
 - The engine's telemetry is off unless you turn on `ycode.agents.engineTelemetry`.
 - Agents stop shortly after the last YCode window closes, unless you set `ycode.agents.keepRunning`.
 - Agents work in local folders only, not over SSH, WSL or containers. The engine does not support Intel Macs.
+- The agent panel opens the latest thread of your folder. In a folder without threads it can start on the project you used last, so check the project name above the text box.
 - There is no AI tab completion. It needs a model service of its own; an Open VSX extension can add it.
 
 ## How it works

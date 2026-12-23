@@ -4,7 +4,7 @@ import { firstLine } from '../src/hostClient';
 import { engineEnv } from '../src/paths';
 import { codePrompt, fixPrompt } from '../src/prompts';
 import { linkToOpen, shortcutCommand } from '../src/protocol';
-import { sortThreads, Thread, threadChanges, threadPath, threadPhase } from '../src/threads';
+import { latestThread, sortThreads, Thread, threadChanges, threadPath, threadPhase } from '../src/threads';
 
 const thread = (id: string, status: string, more: Partial<Thread> = {}): Thread => ({ threadId: id, title: id, status, model: 'm', providerInstanceId: 'p', updatedAt: '2026-01-01', ...more });
 
@@ -14,6 +14,11 @@ test('threads that need the user come first; settled ones and subagents are left
 		thread('ask', 'waiting', { waitingForInput: true }), thread('settled', 'completed', { settled: true }), thread('child', 'running', { parentThreadId: 'run' }),
 	]);
 	assert.deepEqual(sorted.map(item => item.threadId), ['ask', 'run', 'new', 'old']);
+});
+
+test('the latest thread is never a subagent', () => {
+	assert.equal(latestThread([thread('a', 'completed'), thread('b', 'completed', { updatedAt: '2026-02-01' }), thread('child', 'completed', { updatedAt: '2026-03-01', parentThreadId: 'a' })])?.threadId, 'b');
+	assert.equal(latestThread([]), undefined);
 });
 
 test('reports each transition once and nothing for threads seen for the first time', () => {

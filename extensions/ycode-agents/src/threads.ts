@@ -31,6 +31,11 @@ export function parseThreads(json: string): Thread[] {
 	return Array.isArray(value) ? value.filter((item): item is Thread => typeof item?.threadId === 'string' && typeof item.title === 'string' && typeof item.status === 'string') : [];
 }
 
+/** The top-level thread that changed last. */
+export function latestThread(threads: readonly Thread[]): Thread | undefined {
+	return threads.filter(thread => !thread.parentThreadId).reduce<Thread | undefined>((last, thread) => !last || thread.updatedAt > last.updatedAt ? thread : last, undefined);
+}
+
 const ORDER: Record<ThreadPhase, number> = { attention: 0, running: 1, failed: 2, done: 2 };
 
 /** Threads that need you first, then running ones, then the most recent. Subagents stay under their parent. */

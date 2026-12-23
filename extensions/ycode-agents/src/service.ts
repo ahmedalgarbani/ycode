@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { EngineError, HostClient } from './hostClient';
 import { localFolders } from './folders';
-import { parseThreads, Thread, threadPath } from './threads';
+import { latestThread, parseThreads, Thread, threadPath } from './threads';
 
 const NO_PROJECT = /No T3 Code project matches/;
 const NO_MODEL = /no default model/;
@@ -97,7 +97,22 @@ export class AgentService implements vscode.Disposable {
 
 	async openUrl(target: string): Promise<string> {
 		await this.prepare();
-		return this.client.openUrl(target);
+		return this.client.openUrl(target === '/' ? await this.homeTarget() : target);
+	}
+
+	/**
+	 * The engine's own start page opens the project used last in any window, where a prompt would
+	 * change the wrong folder. The latest thread of this window's folders keeps it here.
+	 */
+	private async homeTarget(): Promise<string> {
+		try {
+			const threads = (await Promise.all(localFolders().map(folder => this.listThreads(folder.uri.fsPath)))).flat();
+			const latest = latestThread(threads);
+			return latest ? await this.threadUrl(latest.threadId) : '/';
+		} catch (error) {
+			this.log.warn(`Could not find the latest thread: ${error instanceof Error ? error.message : error}`);
+			return '/';
+		}
 	}
 
 	async threadUrl(threadId: string): Promise<string> {
@@ -156,8 +171,7 @@ export class AgentService implements vscode.Disposable {
 			}
 		}
 		// Without a default model, carry on with the one used last: here if possible, else in any folder.
-		const [here] = (await this.listThreads(folder)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-		const last = here ?? this.context.globalState.get<LastModel>(LAST_MODEL);
+		const last = latestThread(await this.listThreads(folder)) ?? this.context.globalState.get<LastModel>(LAST_MODEL);
 		return last ? { kind: 'started', threadId: await run(['--provider', last.providerInstanceId, '--model', last.model]) } : { kind: 'needsModel' };
 	}
 
