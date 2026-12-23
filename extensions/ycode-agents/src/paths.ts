@@ -43,3 +43,6 @@ export function engineEnv(base: NodeJS.ProcessEnv, config: Pick<HostConfig, 'dat
 	}
 	return env;
 }
+
+/** Set by YCode in all of its processes while the VPN is on. */
+export const vpnProxy = () => process.env['YCODE_VPN_PROXY'] ?? '';

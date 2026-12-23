@@ -2,7 +2,7 @@
   "name": "ycode-agents",
   "displayName": "YCode Agents",
   "description": "Runs coding agents inside YCode: an agent panel, an agent manager and editor actions.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "ycode",
   "license": "MIT",
   "private": true,
@@ -64,7 +64,7 @@
       "ycode-threads": [
         {
           "id": "ycode.agents.threads",
-          "name": "Threads",
+          "name": "Chats",
           "icon": "media/agents.svg"
         }
       ],
@@ -80,7 +80,7 @@
     "viewsWelcome": [
       {
         "view": "ycode.agents.threads",
-        "contents": "No agent threads in this workspace yet.\n[New Task](command:ycode.agents.newTask)\n[Open Agent Manager](command:ycode.agents.openManager)\n[Continue a Conversation](command:ycode.agents.continueConversation)\n[Export Conversations](command:ycode.agents.exportConversations)"
+        "contents": "No chats in this folder yet.\n[New Chat](command:ycode.agents.newTask)\n[Continue a Conversation from Another Tool](command:ycode.agents.continueConversation)"
       }
     ],
     "commands": [
@@ -103,7 +103,7 @@
       },
       {
         "command": "ycode.agents.newTask",
-        "title": "New Task",
+        "title": "New Chat",
         "category": "Agents",
         "icon": "$(add)"
       },
@@ -128,7 +128,7 @@
         "command": "ycode.agents.continueConversation",
         "title": "Continue a Conversation from Another Tool",
         "category": "Agents",
-        "icon": "$(history)"
+        "icon": "$(debug-continue)"
       },
       {
         "command": "ycode.agents.editRules",
@@ -137,7 +137,7 @@
       },
       {
         "command": "ycode.agents.openThread",
-        "title": "Open Thread",
+        "title": "Open Chat",
         "category": "Agents"
       },
       {
@@ -147,30 +147,51 @@
         "icon": "$(organization)"
       },
       {
-        "command": "ycode.agents.refreshThreads",
-        "title": "Refresh Threads",
-        "category": "Agents",
-        "icon": "$(refresh)"
-      },
-      {
         "command": "ycode.agents.openSettings",
-        "title": "Agent Settings",
+        "title": "Advanced Agent Settings",
         "category": "Agents",
         "icon": "$(gear)"
       },
       {
         "command": "ycode.agents.restartEngine",
-        "title": "Restart Engine",
+        "title": "Restart Agents",
         "category": "Agents"
       },
       {
         "command": "ycode.agents.stopEngine",
-        "title": "Stop Engine",
+        "title": "Stop Agents",
         "category": "Agents"
       },
       {
         "command": "ycode.agents.showLog",
         "title": "Show Log",
+        "category": "Agents"
+      },
+      {
+        "command": "ycode.agents.showHistory",
+        "title": "Show Chats",
+        "category": "Agents",
+        "icon": "$(history)"
+      },
+      {
+        "command": "ycode.agents.manageAgents",
+        "title": "Add or Manage Agents",
+        "category": "Agents",
+        "icon": "$(account)"
+      },
+      {
+        "command": "ycode.agents.renameThread",
+        "title": "Rename…",
+        "category": "Agents"
+      },
+      {
+        "command": "ycode.agents.archiveThread",
+        "title": "Archive",
+        "category": "Agents"
+      },
+      {
+        "command": "ycode.agents.deleteThread",
+        "title": "Delete…",
         "category": "Agents"
       }
     ],
@@ -189,38 +210,43 @@
         },
         {
           "command": "ycode.agents.newTask",
-          "when": "view == ycode.agents.threads",
+          "when": "view == ycode.agents.panel || view == ycode.agents.threads",
           "group": "navigation@1"
         },
         {
-          "command": "ycode.agents.refreshThreads",
-          "when": "view == ycode.agents.threads",
+          "command": "ycode.agents.showHistory",
+          "when": "view == ycode.agents.panel",
           "group": "navigation@2"
         },
         {
           "command": "ycode.agents.openManager",
-          "when": "view == ycode.agents.threads || view == ycode.agents.panel",
+          "when": "view == ycode.agents.panel || view == ycode.agents.threads",
           "group": "navigation@3"
+        },
+        {
+          "command": "ycode.agents.manageAgents",
+          "when": "view == ycode.agents.panel",
+          "group": "1_agents@1"
+        },
+        {
+          "command": "ycode.agents.editRules",
+          "when": "view == ycode.agents.panel || view == ycode.agents.threads",
+          "group": "1_agents@2"
         },
         {
           "command": "ycode.agents.openSettings",
           "when": "view == ycode.agents.panel",
-          "group": "navigation@4"
+          "group": "1_agents@3"
         },
         {
           "command": "ycode.agents.continueConversation",
-          "when": "view == ycode.agents.threads",
+          "when": "view == ycode.agents.panel || view == ycode.agents.threads",
           "group": "2_conversations@1"
         },
         {
           "command": "ycode.agents.exportConversations",
-          "when": "view == ycode.agents.threads",
+          "when": "view == ycode.agents.panel || view == ycode.agents.threads",
           "group": "2_conversations@2"
-        },
-        {
-          "command": "ycode.agents.editRules",
-          "when": "view == ycode.agents.threads",
-          "group": "2_conversations@3"
         }
       ],
       "view/item/context": [
@@ -228,6 +254,21 @@
           "command": "ycode.agents.openThreadInManager",
           "when": "view == ycode.agents.threads && viewItem == thread",
           "group": "inline"
+        },
+        {
+          "command": "ycode.agents.renameThread",
+          "when": "view == ycode.agents.threads && viewItem == thread",
+          "group": "1_edit@1"
+        },
+        {
+          "command": "ycode.agents.archiveThread",
+          "when": "view == ycode.agents.threads && viewItem == thread",
+          "group": "1_edit@2"
+        },
+        {
+          "command": "ycode.agents.deleteThread",
+          "when": "view == ycode.agents.threads && viewItem == thread",
+          "group": "1_edit@3"
         }
       ],
       "editor/context": [
@@ -256,6 +297,35 @@
         {
           "command": "ycode.agents.toggleManager",
           "when": "false"
+        },
+        {
+          "command": "ycode.agents.renameThread",
+          "when": "false"
+        },
+        {
+          "command": "ycode.agents.archiveThread",
+          "when": "false"
+        },
+        {
+          "command": "ycode.agents.deleteThread",
+          "when": "false"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "ycode.agents.renameThread",
+          "when": "webviewSection == thread",
+          "group": "1_edit@1"
+        },
+        {
+          "command": "ycode.agents.archiveThread",
+          "when": "webviewSection == thread",
+          "group": "1_edit@2"
+        },
+        {
+          "command": "ycode.agents.deleteThread",
+          "when": "webviewSection == thread",
+          "group": "1_edit@3"
         }
       ]
     },

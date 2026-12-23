@@ -1,10 +1,7 @@
 import * as vscode from 'vscode';
 import { localFolders } from './folders';
 import { AgentService } from './service';
-import { sortThreads, Thread, threadChanges, ThreadChange, threadPhase, ThreadPhase } from './threads';
-
-const ACTIVE_POLL_MS = 4_000;
-const IDLE_POLL_MS = 30_000;
+import { sortThreads, Thread, threadChanges, ThreadChange, threadPhase, ThreadPhase, toThread } from './threads';
 
 const ICONS: Record<ThreadPhase, vscode.ThemeIcon> = {
 	attention: new vscode.ThemeIcon('bell-dot', new vscode.ThemeColor('notificationsWarningIcon.foreground')),
@@ -23,11 +20,7 @@ export class ThreadsView implements vscode.TreeDataProvider<Node>, vscode.Dispos
 	readonly onDidChangeTreeData = this.changed.event;
 	private readonly tree: vscode.TreeView<Node>;
 	private readonly status = vscode.window.createStatusBarItem('ycode.agents.status', vscode.StatusBarAlignment.Left, 0);
-	private readonly threads = new Map<string, Thread[]>();
 	private phases = new Map<string, ThreadPhase>();
-	private timer: NodeJS.Timeout | undefined;
-	private refreshing: Promise<void> | undefined;
-	private disposed = false;
 	private readonly disposables: vscode.Disposable[];
 
 	constructor(private readonly service: AgentService, private readonly onThreadChanged: (change: ThreadChange) => void) {
@@ -36,65 +29,28 @@ export class ThreadsView implements vscode.TreeDataProvider<Node>, vscode.Dispos
 		this.status.command = 'ycode.agents.openManager';
 		this.disposables = [
 			this.changed, this.tree, this.status,
-			service.onDidDisconnect(() => this.render()),
-			service.onDidPrepare(() => void this.refresh()),
-			vscode.workspace.onDidChangeWorkspaceFolders(() => void this.refresh()),
-			vscode.window.onDidChangeWindowState(state => state.focused && void this.refresh()),
+			service.onDidChange(what => what !== 'providers' && this.refresh()),
+			vscode.workspace.onDidChangeWorkspaceFolders(() => this.refresh()),
 		];
 		this.render();
 	}
 
 	allThreads(folder?: vscode.WorkspaceFolder): Thread[] {
-		return sortThreads(folder ? this.threads.get(folder.uri.fsPath) ?? [] : [...this.threads.values()].flat());
+		return sortThreads(this.service.threadsOf(folder?.uri.fsPath).map(toThread));
 	}
 
-	refresh(): Promise<void> {
-		return this.refreshing ??= this.load().finally(() => {
-			this.refreshing = undefined;
-			this.schedule();
-		});
-	}
-
-	private async load(): Promise<void> {
-		// Listing would start the engine. Only opening a view or running a command does that.
-		if (this.service.isConnected) {
-			const folders = localFolders();
-			const lists = await Promise.allSettled(folders.map(folder => this.service.listThreads(folder.uri.fsPath)));
-			for (const [index, list] of lists.entries()) {
-				if (list.status === 'fulfilled') {
-					this.threads.set(folders[index].uri.fsPath, list.value);
-				} else {
-					this.service.log.warn(`Could not list threads: ${list.reason}`);
-				}
-			}
-			for (const key of this.threads.keys()) {
-				if (!folders.some(folder => folder.uri.fsPath === key)) {
-					this.threads.delete(key);
-				}
-			}
-			const all = [...this.threads.values()].flat();
-			const changes = threadChanges(this.phases, all);
-			this.phases = new Map(all.map(thread => [thread.threadId, threadPhase(thread)]));
-			changes.forEach(this.onThreadChanged);
-		}
-		if (!this.disposed) {
-			this.render();
-		}
-	}
-
-	private schedule(): void {
-		clearTimeout(this.timer);
-		if (this.disposed) {
-			return;
-		}
-		const active = vscode.window.state.focused || [...this.phases.values()].includes('running');
-		this.timer = setTimeout(() => void this.refresh(), active ? ACTIVE_POLL_MS : IDLE_POLL_MS);
+	private refresh(): void {
+		const all = this.service.threadsOf().map(toThread);
+		const changes = threadChanges(this.phases, all);
+		this.phases = new Map(all.map(thread => [thread.threadId, threadPhase(thread)]));
+		changes.forEach(this.onThreadChanged);
+		this.render();
 	}
 
 	private render(): void {
 		const count = (phase: ThreadPhase) => this.allThreads().filter(thread => threadPhase(thread) === phase).length;
-		const running = this.service.isConnected ? count('running') : 0;
-		const attention = this.service.isConnected ? count('attention') : 0;
+		const running = count('running');
+		const attention = count('attention');
 		const parts = [running && `${running} running`, attention && `${attention} waiting for you`].filter(Boolean);
 		this.status.text = `$(${running ? 'loading~spin' : 'organization'}) ${parts.length ? parts.join(', ') : 'Agents'}`;
 		this.status.tooltip = 'Open Agent Manager';
@@ -129,8 +85,6 @@ export class ThreadsView implements vscode.TreeDataProvider<Node>, vscode.Dispos
 	}
 
 	dispose(): void {
-		this.disposed = true;
-		clearTimeout(this.timer);
 		vscode.Disposable.from(...this.disposables).dispose();
 	}
 }

@@ -1,61 +1,46 @@
 import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
 import { linkToOpen, shortcutCommand } from './protocol';
+import { Chat } from './chat/chat';
 import { AgentService } from './service';
 
-/** One webview showing the engine's interface, or how to get there when it is not running yet. */
+export type CreateChat = (webview: vscode.Webview, wide: boolean, onTitle: (title: string | undefined) => void) => Chat;
+
+const SETTINGS = '/settings/providers';
+
+/** One webview showing the engine's own settings page. */
 class AgentFrame {
 	private readonly disposables: vscode.Disposable[] = [];
 	/** Incremented on every navigation, so a slow start cannot replace a newer page. */
 	private generation = 0;
-	private target = '/';
 
 	constructor(private readonly webview: vscode.Webview, private readonly service: AgentService) {
 		webview.options = { enableScripts: true, localResourceRoots: [] };
 		this.disposables.push(
 			webview.onDidReceiveMessage(message => this.onMessage(message)),
-			service.onDidDisconnect(() => this.renderStatus('The agent engine stopped.', 'Start again', 'start')),
+			service.onDidChange(what => what === 'connection' && !service.engine && this.renderStatus('The agents stopped.', 'Start again')),
 		);
 	}
 
-	async show(target = this.target): Promise<void> {
-		this.target = target;
+	async show(): Promise<void> {
 		const generation = ++this.generation;
-		if (!this.service.isInstalled) {
-			this.renderStatus('YCode runs coding agents through the open-source T3 Code engine (MIT). It is downloaded once from its official GitHub release and takes about 550 MB. You use your own Claude Code, Codex, OpenCode or other agent sign-in.', 'Download engine', 'install');
-			return;
-		}
 		this.renderStatus('Starting agents…');
 		try {
-			const url = await this.service.openUrl(target);
+			await this.service.connect();
+			const url = await this.service.openPage(SETTINGS);
 			if (generation === this.generation) {
 				this.renderFrame(url);
 			}
 		} catch (error) {
 			if (generation === this.generation) {
-				this.renderStatus(errorMessage(error), 'Try again', 'start');
+				this.renderStatus(errorMessage(error), 'Try again');
 			}
 		}
-	}
-
-	private async install(): Promise<void> {
-		const generation = ++this.generation;
-		this.renderStatus('Downloading the agent engine…');
-		try {
-			await this.service.install();
-		} catch (error) {
-			if (generation === this.generation) {
-				this.renderStatus(errorMessage(error), 'Try again', 'install');
-			}
-			return;
-		}
-		await this.show();
 	}
 
 	private onMessage(message: unknown): void {
-		const local = message as { type?: string; action?: string } | undefined;
-		if (local?.type === 'local') {
-			void (local.action === 'install' ? this.install() : this.show());
+		if ((message as { type?: string } | undefined)?.type === 'retry') {
+			void this.show();
 			return;
 		}
 		const link = linkToOpen(message);
@@ -80,9 +65,9 @@ class AgentFrame {
 		`, origin);
 	}
 
-	private renderStatus(text: string, button?: string, action?: string): void {
+	private renderStatus(text: string, button?: string): void {
 		this.render(`<main><p>${escapeHtml(text)}</p>${button ? `<button>${escapeHtml(button)}</button>` : ''}</main>`, `
-			document.querySelector('button')?.addEventListener('click', () => vscode.postMessage({ type: 'local', action: ${JSON.stringify(action ?? '')} }));
+			document.querySelector('button')?.addEventListener('click', () => vscode.postMessage({ type: 'retry' }));
 		`);
 	}
 
@@ -118,41 +103,40 @@ class AgentFrame {
 export class AgentPanel implements vscode.WebviewViewProvider {
 	static readonly viewId = 'ycode.agents.panel';
 	private view: vscode.WebviewView | undefined;
-	private frame: AgentFrame | undefined;
-	private pendingTarget: string | undefined;
+	private chat: Chat | undefined;
+	private pending: ((chat: Chat) => void) | undefined;
 
-	constructor(private readonly service: AgentService) { }
+	constructor(private readonly createChat: CreateChat) { }
 
 	get isVisible(): boolean {
 		return this.view?.visible ?? false;
 	}
 
+	get currentThread(): string | undefined {
+		return this.isVisible ? this.chat?.currentThread : undefined;
+	}
+
 	resolveWebviewView(view: vscode.WebviewView): void {
 		this.view = view;
-		const frame = this.frame = new AgentFrame(view.webview, this.service);
+		const chat = this.chat = this.createChat(view.webview, false, title => view.description = title);
 		view.onDidDispose(() => {
-			frame.dispose();
+			chat.dispose();
 			if (this.view === view) {
-				this.view = this.frame = undefined;
+				this.view = this.chat = undefined;
 			}
 		});
-		void frame.show(this.pendingTarget);
-		this.pendingTarget = undefined;
+		this.pending?.(chat);
+		this.pending = undefined;
 	}
 
-	async open(target?: string): Promise<void> {
-		if (this.frame) {
-			if (target) {
-				void this.frame.show(target);
-			}
-		} else {
-			this.pendingTarget = target;
-		}
+	/** Shows the panel and does something in it. */
+	async show(action?: (chat: Chat) => void): Promise<void> {
+		this.pending = action;
 		await vscode.commands.executeCommand(`${AgentPanel.viewId}.focus`);
-	}
-
-	async reload(): Promise<void> {
-		await this.frame?.show();
+		if (this.chat) {
+			this.pending?.(this.chat);
+			this.pending = undefined;
+		}
 	}
 }
 
@@ -160,25 +144,29 @@ export class AgentPanel implements vscode.WebviewViewProvider {
 export class AgentManager implements vscode.WebviewPanelSerializer {
 	static readonly viewType = 'ycode.agents.manager';
 	private panel: vscode.WebviewPanel | undefined;
-	private frame: AgentFrame | undefined;
+	private chat: Chat | undefined;
 
-	constructor(private readonly service: AgentService) { }
+	constructor(private readonly createChat: CreateChat) { }
 
 	get isActive(): boolean {
 		return this.panel?.active ?? false;
 	}
 
-	async open(target?: string): Promise<void> {
+	get currentThread(): string | undefined {
+		return this.isActive ? this.chat?.currentThread : undefined;
+	}
+
+	async show(action?: (chat: Chat) => void): Promise<void> {
 		if (this.panel) {
 			this.panel.reveal();
-			if (target) {
-				await this.frame?.show(target);
+		} else {
+			this.attach(vscode.window.createWebviewPanel(AgentManager.viewType, 'Agent Manager', vscode.ViewColumn.Active, { retainContextWhenHidden: true }));
+			if (vscode.workspace.getConfiguration('ycode.agents').get('managerLocation') === 'window') {
+				await vscode.commands.executeCommand('workbench.action.moveEditorToNewWindow');
 			}
-			return;
 		}
-		this.attach(vscode.window.createWebviewPanel(AgentManager.viewType, 'Agent Manager', vscode.ViewColumn.Active, { retainContextWhenHidden: true }), target);
-		if (vscode.workspace.getConfiguration('ycode.agents').get('managerLocation') === 'window') {
-			await vscode.commands.executeCommand('workbench.action.moveEditorToNewWindow');
+		if (this.chat) {
+			action?.(this.chat);
 		}
 	}
 
@@ -190,21 +178,37 @@ export class AgentManager implements vscode.WebviewPanelSerializer {
 		this.panel?.dispose();
 	}
 
-	async reload(): Promise<void> {
-		await this.frame?.show();
-	}
-
-	private attach(panel: vscode.WebviewPanel, target?: string): void {
+	private attach(panel: vscode.WebviewPanel): void {
 		this.panel = panel;
 		panel.iconPath = new vscode.ThemeIcon('organization');
-		const frame = this.frame = new AgentFrame(panel.webview, this.service);
+		const chat = this.chat = this.createChat(panel.webview, true, () => { });
 		panel.onDidDispose(() => {
-			frame.dispose();
+			chat.dispose();
 			if (this.panel === panel) {
-				this.panel = this.frame = undefined;
+				this.panel = this.chat = undefined;
 			}
 		});
-		void frame.show(target);
+	}
+}
+
+/** The engine's own settings page, for what has no place in the IDE: MCP servers, schedules, usage and more. */
+export class AdvancedSettings {
+	private panel: vscode.WebviewPanel | undefined;
+
+	constructor(private readonly service: AgentService) { }
+
+	open(): void {
+		if (this.panel) {
+			this.panel.reveal();
+			return;
+		}
+		const panel = this.panel = vscode.window.createWebviewPanel('ycode.agents.advanced', 'Advanced Agent Settings', vscode.ViewColumn.Active, { retainContextWhenHidden: true });
+		const frame = new AgentFrame(panel.webview, this.service);
+		panel.onDidDispose(() => {
+			frame.dispose();
+			this.panel = undefined;
+		});
+		void frame.show();
 	}
 }
 

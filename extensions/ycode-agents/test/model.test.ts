@@ -4,7 +4,7 @@ import { firstLine } from '../src/hostClient';
 import { engineEnv } from '../src/paths';
 import { codePrompt, fixPrompt } from '../src/prompts';
 import { linkToOpen, shortcutCommand } from '../src/protocol';
-import { latestThread, sortThreads, Thread, threadChanges, threadPath, threadPhase } from '../src/threads';
+import { sortThreads, Thread, threadChanges, threadPhase } from '../src/threads';
 
 const thread = (id: string, status: string, more: Partial<Thread> = {}): Thread => ({ threadId: id, title: id, status, model: 'm', providerInstanceId: 'p', updatedAt: '2026-01-01', ...more });
 
@@ -16,20 +16,11 @@ test('threads that need the user come first; settled ones and subagents are left
 	assert.deepEqual(sorted.map(item => item.threadId), ['ask', 'run', 'new', 'old']);
 });
 
-test('the latest thread is never a subagent', () => {
-	assert.equal(latestThread([thread('a', 'completed'), thread('b', 'completed', { updatedAt: '2026-02-01' }), thread('child', 'completed', { updatedAt: '2026-03-01', parentThreadId: 'a' })])?.threadId, 'b');
-	assert.equal(latestThread([]), undefined);
-});
-
 test('reports each transition once and nothing for threads seen for the first time', () => {
 	const threads = [thread('a', 'completed'), thread('b', 'running', { waitingForInput: true }), thread('c', 'failed'), thread('d', 'completed')];
 	const before = new Map([['a', 'running'], ['b', 'running'], ['c', 'running']] as const);
 	assert.deepEqual(threadChanges(before, threads).map(change => [change.thread.threadId, change.phase]), [['a', 'done'], ['b', 'attention'], ['c', 'failed']]);
 	assert.deepEqual(threadChanges(new Map(threads.map(item => [item.threadId, threadPhase(item)])), threads), []);
-});
-
-test('thread ids are escaped in paths', () => {
-	assert.equal(threadPath('env', 'mcp:1/2'), '/env/mcp%3A1%2F2');
 });
 
 test('code containing fences stays inside the prompt fence', () => {

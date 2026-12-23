@@ -26,6 +26,8 @@ export class AgentProxy {
 	readonly server: http.Server;
 	private readonly nonces = new Map<string, { to: string; expires: number }>();
 	private leases = 0;
+	/** The extension's own session with the engine. */
+	private cookie: string | undefined;
 
 	constructor(private readonly options: ProxyOptions) {
 		this.server = http.createServer((req, res) => {
@@ -104,6 +106,9 @@ export class AgentProxy {
 				res.writeHead(200).end(nonce);
 				return;
 			}
+			case 'socket':
+				res.writeHead(200).end(await this.socketTicket());
+				return;
 			case 'lease': {
 				const keepRunning = url.searchParams.get('keep') === '1';
 				res.writeHead(200, { 'content-type': 'text/plain' });
@@ -121,6 +126,31 @@ export class AgentProxy {
 		}
 	}
 
+	/** The engine's sockets take a short-lived ticket, which a signed-in session can ask for. */
+	private async socketTicket(): Promise<string> {
+		const origin = { origin: `http://127.0.0.1:${this.port}`, host: `127.0.0.1:${this.port}` };
+		const request = () => this.engineRequest('POST', '/api/auth/websocket-ticket', { ...origin, cookie: this.cookie ?? '' });
+		let reply = this.cookie ? await request() : undefined;
+		if (reply?.status !== 200) {
+			const cookies = await this.signIn(origin);
+			this.cookie = cookies.map(cookie => cookie.split(';')[0]).join('; ');
+			reply = await request();
+		}
+		if (reply.status !== 200) {
+			throw new Error(`The agent engine refused a connection (HTTP ${reply.status}).`);
+		}
+		return JSON.parse(reply.body).ticket;
+	}
+
+	private async signIn(origin: http.OutgoingHttpHeaders): Promise<string[]> {
+		const credential = await this.options.issueCredential();
+		const reply = await this.engineRequest('POST', '/api/auth/browser-session', { ...origin, 'content-type': 'application/json' }, JSON.stringify({ credential }));
+		if (reply.status !== 200) {
+			throw new Error(`The agent engine refused to sign in (HTTP ${reply.status}).`);
+		}
+		return reply.headers['set-cookie'] ?? [];
+	}
+
 	/** Signs the frame in, then sends it to the page it was opened for. */
 	private async open(url: URL, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
 		const nonce = url.searchParams.get('ticket') ?? '';
@@ -132,12 +162,7 @@ export class AgentProxy {
 		}
 		const headers: http.OutgoingHttpHeaders = { location: ticket.to, 'cache-control': 'no-store' };
 		if (!await this.hasSession(req)) {
-			const credential = await this.options.issueCredential();
-			const reply = await this.engineRequest('POST', '/api/auth/browser-session', { origin: `http://${req.headers.host}`, host: req.headers.host, 'content-type': 'application/json' }, JSON.stringify({ credential }));
-			if (reply.status !== 200) {
-				throw new Error(`The agent engine refused to sign in (HTTP ${reply.status}).`);
-			}
-			headers['set-cookie'] = frameCookies(reply.headers['set-cookie']);
+			headers['set-cookie'] = frameCookies(await this.signIn({ origin: `http://${req.headers.host}`, host: req.headers.host }));
 		}
 		res.writeHead(302, headers).end();
 	}
@@ -214,14 +239,16 @@ export class AgentProxy {
 
 	private upgrade(req: http.IncomingMessage, socket: net.Socket, head: Buffer): void {
 		// Unlike fetch, a browser always sends Origin here, so a missing one is not a page of ours.
-		if (!this.isTrusted(req) || req.headers.origin === undefined) {
+		if (!this.isTrusted(req) || (req.headers.origin === undefined && !this.hasSecret(req))) {
 			socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
 			return;
 		}
 		const upstream = net.connect(this.options.enginePort, '127.0.0.1', () => {
 			const lines = [`${req.method} ${req.url} HTTP/1.1`];
 			for (let i = 0; i < req.rawHeaders.length; i += 2) {
-				lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
+				if (req.rawHeaders[i].toLowerCase() !== SECRET_HEADER) {
+					lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
+				}
 			}
 			upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
 			upstream.write(head);

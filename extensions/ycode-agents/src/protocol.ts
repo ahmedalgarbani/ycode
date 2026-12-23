@@ -11,6 +11,8 @@ export interface HostState {
 	readonly enginePort: number;
 	readonly secret: string;
 	readonly environmentId: string;
+	/** The VPN's proxy that agents use, or empty. */
+	readonly vpn: string;
 }
 
 export interface HostConfig {

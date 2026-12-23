@@ -1,12 +1,13 @@
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { AgentManager, AgentPanel, errorMessage } from './agentView';
+import { AdvancedSettings, AgentManager, AgentPanel, CreateChat, errorMessage } from './agentView';
+import { Chat } from './chat/chat';
+import { CheckpointFiles } from './chat/checkpoints';
 import { ConversationLibrary } from './conversationCommands';
 import { localFolders, relativeTo } from './folders';
-import { CodeContext, codePrompt, fixPrompt, Problem, REVIEW_PROMPT } from './prompts';
+import { CodeContext, fixPrompt, Problem, REVIEW_PROMPT } from './prompts';
 import { AgentService } from './service';
-import { Thread, ThreadChange, threadPhase } from './threads';
+import { ThreadChange, threadPhase } from './threads';
 import { Node, ThreadsView } from './threadsView';
 
 const SEVERITY = ['error', 'warning', 'info', 'hint'];
@@ -14,18 +15,31 @@ const SEVERITY = ['error', 'warning', 'info', 'hint'];
 export function activate(context: vscode.ExtensionContext): void {
 	const log = vscode.window.createOutputChannel('YCode Agents', { log: true });
 	const service = new AgentService(context, log);
-	const panel = new AgentPanel(service);
-	const manager = new AgentManager(service);
+	const checkpoints = new CheckpointFiles();
+
+	const run = async (task: () => unknown) => {
+		try {
+			await task();
+		} catch (error) {
+			log.error(errorMessage(error));
+			if (await vscode.window.showErrorMessage(errorMessage(error), 'Show Log')) {
+				log.show();
+			}
+		}
+	};
+	const createChat: CreateChat = (webview, wide, onTitle) => new Chat(webview, context.extensionUri, service, checkpoints, wide, run, onTitle);
+	const panel = new AgentPanel(createChat);
+	const manager = new AgentManager(createChat);
+	const advanced = new AdvancedSettings(service);
 	const conversations = new ConversationLibrary(service.dataDir);
 	let panelWasVisible = false;
 	const threads = new ThreadsView(service, change => void notify(change));
 
-	async function openThread(threadId: string, place: AgentPanel | AgentManager = panel): Promise<void> {
-		await place.open(await service.threadUrl(threadId));
-	}
+	const openThread = (threadId: string, place: AgentPanel | AgentManager = panel) => place.show(chat => chat.open(threadId));
 
 	async function notify({ thread, phase }: ThreadChange): Promise<void> {
-		if (!vscode.workspace.getConfiguration('ycode.agents').get('notifications', true)) {
+		const inView = vscode.window.state.focused && [panel.currentThread, manager.currentThread].includes(thread.threadId);
+		if (inView || !vscode.workspace.getConfiguration('ycode.agents').get('notifications', true)) {
 			return;
 		}
 		const message = { attention: 'is waiting for your answer', failed: 'failed', done: 'finished' }[phase];
@@ -35,68 +49,15 @@ export function activate(context: vscode.ExtensionContext): void {
 		}
 	}
 
-	/** Returns false when the engine still has to be downloaded; the panel then explains and offers it. */
-	async function ready(): Promise<boolean> {
-		if (service.isInstalled) {
-			return true;
-		}
-		await panel.open();
-		return false;
-	}
-
-	/** Starts a thread and shows it. The user has already seen and confirmed the prompt or picked the action. */
-	async function start(folder: vscode.WorkspaceFolder, prompt: string, options?: { title?: string; worktreeBase?: string }): Promise<void> {
-		const result = await vscode.window.withProgress({ location: { viewId: AgentPanel.viewId } }, () => service.startThread(folder.uri.fsPath, prompt, options));
-		if (result.kind === 'started') {
-			await openThread(result.threadId);
-			void threads.refresh();
-			return;
-		}
-		// The page has the model picker; carry the text over as a draft.
-		await panel.open(`/new?prompt=${encodeURIComponent(prompt.slice(0, 8_000))}`);
-		void vscode.window.showInformationMessage(`No model has been used yet. Choose “${folder.name}”${options?.worktreeBase ? ', a new worktree' : ''} and a model in the agent panel, then send. Later tasks reuse that model.`);
-	}
-
-	/** A running thread gets the prompt as a follow-up; otherwise the user chooses. */
-	async function sendOrStart(folder: vscode.WorkspaceFolder, prompt: string, title?: string): Promise<void> {
-		await threads.refresh();
-		const existing = threads.allThreads(folder).slice(0, 20);
-		if (existing.length === 0) {
-			return start(folder, prompt, { title });
-		}
-		const items: (vscode.QuickPickItem & { thread?: Thread })[] = [
-			{ label: '$(add) New thread', detail: folder.name },
-			{ label: 'Continue a thread', kind: vscode.QuickPickItemKind.Separator },
-			...existing.map(thread => ({ label: thread.title, description: threadPhase(thread) === 'running' ? 'running' : thread.model, thread })),
-		];
-		const pick = await vscode.window.showQuickPick(items, { placeHolder: 'Where should this go?' });
-		if (!pick) {
-			return;
-		}
-		if (!pick.thread) {
-			return start(folder, prompt, { title });
-		}
-		await service.sendToThread(pick.thread.threadId, prompt);
-		await openThread(pick.thread.threadId);
-	}
-
-	async function newTask(): Promise<void> {
-		const folder = await pickFolder();
-		if (!folder || !await ready()) {
-			return;
-		}
-		const prompt = await vscode.window.showInputBox({ title: `New agent task in ${folder.name}`, prompt: 'Describe the outcome you want', ignoreFocusOut: true });
-		if (!prompt?.trim()) {
-			return;
-		}
-		const isRepository = fs.existsSync(path.join(folder.uri.fsPath, '.git'));
-		const place = isRepository ? await vscode.window.showQuickPick([
-			{ label: '$(folder) This folder', detail: 'The agent edits the files you have open.', worktreeBase: undefined },
-			{ label: '$(git-branch) New worktree', detail: 'The agent works on its own branch in a separate copy, so several tasks can run at once.', worktreeBase: 'HEAD' },
-		], { placeHolder: 'Where should the agent work?', ignoreFocusOut: true }) : { worktreeBase: undefined };
-		if (place) {
-			await start(folder, prompt, { worktreeBase: place.worktreeBase });
-		}
+	/** Starts a chat and shows it. While no agent is ready, the panel helps to get one and keeps the text. */
+	async function start(folder: vscode.WorkspaceFolder, text: string, title: string): Promise<void> {
+		const threadId = service.isInstalled ? await vscode.window.withProgress({ location: { viewId: AgentPanel.viewId } }, () => service.startThread(folder.uri.fsPath, { text, title })) : undefined;
+		await panel.show(chat => {
+			chat.open(threadId);
+			if (!threadId) {
+				chat.draft(text);
+			}
+		});
 	}
 
 	async function askSelection(): Promise<void> {
@@ -106,19 +67,13 @@ export function activate(context: vscode.ExtensionContext): void {
 			void vscode.window.showInformationMessage('Open a file from this workspace first.');
 			return;
 		}
-		if (!await ready()) {
-			return;
-		}
 		const code = codeContext(folder, editor.document, editor.selection);
-		const instruction = await vscode.window.showInputBox({ title: `Ask agent about ${code.file}`, prompt: 'What should the agent do with this code?', ignoreFocusOut: true });
-		if (instruction?.trim()) {
-			await sendOrStart(folder, codePrompt(instruction, code), instruction.trim().slice(0, 80));
-		}
+		await panel.show(chat => chat.addContext(code));
 	}
 
 	async function fixProblems(uri: vscode.Uri, diagnostics: readonly vscode.Diagnostic[]): Promise<void> {
 		const folder = localFolder(uri);
-		if (!folder || !await ready()) {
+		if (!folder) {
 			return;
 		}
 		const document = await vscode.workspace.openTextDocument(uri);
@@ -129,24 +84,52 @@ export function activate(context: vscode.ExtensionContext): void {
 			severity: SEVERITY[diagnostic.severity],
 			source: diagnostic.source,
 		}));
-		await sendOrStart(folder, fixPrompt(codeContext(folder, document, range), problems), `Fix: ${diagnostics[0].message}`.slice(0, 80));
+		await start(folder, fixPrompt(codeContext(folder, document, range), problems), `Fix: ${diagnostics[0].message}`.slice(0, 80));
 	}
 
 	async function reviewChanges(): Promise<void> {
 		const folder = await pickFolder();
-		if (folder && await ready()) {
-			await start(folder, REVIEW_PROMPT, { title: 'Review uncommitted changes' });
+		if (folder) {
+			await start(folder, REVIEW_PROMPT, 'Review uncommitted changes');
 		}
 	}
 
 	async function continueConversation(): Promise<void> {
 		const folder = await pickFolder();
-		if (!folder || !await ready()) {
-			return;
+		const picked = folder && await conversations.pickToContinue();
+		if (folder && picked) {
+			await start(folder, picked.prompt, picked.title);
 		}
-		const picked = await conversations.pickToContinue();
-		if (picked) {
-			await start(folder, picked.prompt, { title: picked.title });
+	}
+
+	async function showHistory(): Promise<void> {
+		await service.connect();
+		const items = threads.allThreads().map(thread => ({ label: thread.title, description: threadPhase(thread) === 'done' ? undefined : threadPhase(thread), detail: new Date(thread.updatedAt).toLocaleString(), thread }));
+		const pick = await vscode.window.showQuickPick(items, { title: 'Chats', placeHolder: items.length ? 'Search chats' : 'No chats yet' });
+		if (pick) {
+			await openThread(pick.thread.threadId);
+		}
+	}
+
+	/** Rows of the tree and of the manager's list name their thread differently. */
+	const threadOf = (row: Node | { threadId: string }) => {
+		const id = 'threadId' in row ? row.threadId : row.kind === 'thread' ? row.thread.threadId : undefined;
+		return id === undefined ? undefined : service.engine?.threads.get(id);
+	};
+
+	async function renameThread(row: Node | { threadId: string }): Promise<void> {
+		const thread = threadOf(row);
+		const title = thread && await vscode.window.showInputBox({ title: 'Rename chat', value: thread.title });
+		if (thread && title?.trim()) {
+			await service.engine?.rename(thread.id, title.trim());
+		}
+	}
+
+	async function deleteThread(row: Node | { threadId: string }): Promise<void> {
+		const thread = threadOf(row);
+		const answer = thread && await vscode.window.showWarningMessage(`Delete “${thread.title}”?`, { modal: true, detail: 'The conversation is deleted. Files stay as they are.' }, 'Delete');
+		if (thread && answer) {
+			await service.engine?.delete(thread.id);
 		}
 	}
 
@@ -166,9 +149,10 @@ export function activate(context: vscode.ExtensionContext): void {
 	}
 
 	/** The manager has the whole window to itself, like a second mode; the panel comes back with the code. */
-	async function openManager(target?: string): Promise<void> {
+	async function openManager(): Promise<void> {
 		panelWasVisible = panel.isVisible;
-		await manager.open(target);
+		const { currentThread } = panel;
+		await manager.show(chat => currentThread && chat.open(currentThread));
 		if (panelWasVisible) {
 			await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
 		}
@@ -180,30 +164,31 @@ export function activate(context: vscode.ExtensionContext): void {
 		}
 		manager.close();
 		if (panelWasVisible) {
-			await panel.open();
+			await panel.show();
 		}
 	}
 
-	const command = (id: string, run: (...args: any[]) => unknown) => vscode.commands.registerCommand(id, async (...args) => {
-		try {
-			await run(...args);
-		} catch (error) {
-			log.error(errorMessage(error));
-			if (await vscode.window.showErrorMessage(errorMessage(error), 'Show Log')) {
-				log.show();
-			}
+	async function stop(verb: 'Stop' | 'Restart'): Promise<boolean> {
+		const answer = await vscode.window.showWarningMessage(`${verb} agents?`, { modal: true, detail: 'Agents working in every YCode window will be interrupted.' }, verb);
+		if (answer) {
+			await service.stop();
 		}
-	});
+		return !!answer;
+	}
+
+	const command = (id: string, task: (...args: any[]) => unknown) => vscode.commands.registerCommand(id, (...args) => run(() => task(...args)));
 
 	context.subscriptions.push(
-		log, service, threads,
+		log, service, threads, checkpoints.register(),
 		vscode.window.registerWebviewViewProvider(AgentPanel.viewId, panel, { webviewOptions: { retainContextWhenHidden: true } }),
 		vscode.window.registerWebviewPanelSerializer(AgentManager.viewType, manager),
 		vscode.languages.registerCodeActionsProvider({ scheme: 'file' }, new FixProvider(), { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
-		command('ycode.agents.openManager', () => openManager()),
+		command('ycode.agents.openManager', openManager),
 		command('ycode.agents.toggleManager', toggleManager),
-		command('ycode.agents.togglePanel', () => panel.isVisible ? vscode.commands.executeCommand('workbench.action.toggleAuxiliaryBar') : panel.open()),
-		command('ycode.agents.newTask', newTask),
+		command('ycode.agents.togglePanel', () => panel.isVisible ? vscode.commands.executeCommand('workbench.action.toggleAuxiliaryBar') : panel.show()),
+		command('ycode.agents.newTask', () => (manager.isActive ? manager : panel).show(chat => chat.open(undefined))),
+		command('ycode.agents.showHistory', showHistory),
+		command('ycode.agents.manageAgents', () => panel.show(chat => chat.showAgents())),
 		command('ycode.agents.askSelection', askSelection),
 		command('ycode.agents.fixProblems', fixProblems),
 		command('ycode.agents.reviewChanges', reviewChanges),
@@ -212,21 +197,13 @@ export function activate(context: vscode.ExtensionContext): void {
 		command('ycode.agents.editRules', editRules),
 		command('ycode.agents.openThread', (node: Node) => node.kind === 'thread' ? openThread(node.thread.threadId) : undefined),
 		command('ycode.agents.openThreadInManager', (node: Node) => node.kind === 'thread' ? openThread(node.thread.threadId, manager) : undefined),
-		command('ycode.agents.refreshThreads', () => threads.refresh()),
-		command('ycode.agents.openSettings', () => openManager('/settings/providers')),
-		command('ycode.agents.stopEngine', async () => {
-			const answer = await vscode.window.showWarningMessage('Stop the agent engine?', { modal: true, detail: 'Agents running in every YCode window will be interrupted.' }, 'Stop');
-			if (answer) {
-				await service.stop();
-			}
-		}),
-		command('ycode.agents.restartEngine', async () => {
-			const answer = await vscode.window.showWarningMessage('Restart the agent engine?', { modal: true, detail: 'Agents running in every YCode window will be interrupted.' }, 'Restart');
-			if (answer) {
-				await service.stop();
-				await Promise.all([panel.reload(), manager.reload()]);
-			}
-		}),
+		command('ycode.agents.renameThread', renameThread),
+		command('ycode.agents.archiveThread', (row: Node | { threadId: string }) => threadOf(row) && service.engine?.archive(threadOf(row)!.id)),
+		command('ycode.agents.deleteThread', deleteThread),
+		command('ycode.agents.openSettings', () => advanced.open()),
+		command('ycode.agents.stopEngine', () => stop('Stop')),
+		command('ycode.agents.restartEngine', async () => await stop('Restart') && service.connect()),
+		vscode.commands.registerCommand('ycode.agents.runningCount', () => service.runningCount),
 		command('ycode.agents.showLog', () => log.show()),
 	);
 }
