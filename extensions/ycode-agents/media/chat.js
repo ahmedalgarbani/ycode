@@ -157,10 +157,11 @@ const nodes = new Map();
 function renderFeed(changed) {
 	const follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
 	const list = [...items.values()].sort((a, b) => a.order - b.order);
-	const last = list.at(-1)?.id;
+	// A plan can be carried out once the agent is done with it and nothing else was asked since.
+	const plan = state?.thread?.running ? undefined : list.findLast(item => item.type === 'proposed_plan' || item.type === 'user_message');
 	for (const item of list) {
 		// An answer being typed must survive changes elsewhere.
-		if (!changed || changed.has(item.id) || (item.type === 'proposed_plan' && !changed.size)) { nodes.set(item.id, drawItem(item, item.id === last)); }
+		if (!changed || changed.has(item.id) || item.type === 'proposed_plan') { nodes.set(item.id, drawItem(item, item === plan)); }
 	}
 	const parts = [];
 	let steps = [];

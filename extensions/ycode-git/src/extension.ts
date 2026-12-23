@@ -91,7 +91,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	const onList = (id: string, task: (session: Session, list: string) => unknown) => command(id, (row: RowContext) => row.list && task(active(), row.list));
 	onList('ycode.git.activateChangelist', (session, list) => sessions.updateLists(session, lists => lists.activate(list)));
 	onList('ycode.git.removeChangelist', (session, list) => actions.removeChangelist(session, list));
-	command('ycode.git.newChangelist', () => actions.newChangelist(active()));
+	command('ycode.git.newChangelist', (row?: RowContext) => {
+		// From a file's menu, the file moves to the new list.
+		const session = active();
+		return actions.newChangelist(session, row?.paths ? paths(targets(session, row)) : []);
+	});
 
 	command('ycode.git.refresh', async () => {
 		await active().remote.status();

@@ -65,8 +65,9 @@ export interface ThreadShell {
 	readonly updatedAt: string;
 }
 
+/** A snapshot with `resolvedRepositoryIdentityRoots` only adds details to some projects; it is not the whole list. */
 export type ShellEvent =
-	| { readonly kind: 'snapshot'; readonly snapshot: { readonly projects: readonly Project[]; readonly threads: readonly ThreadShell[] } }
+	| { readonly kind: 'snapshot'; readonly snapshot: { readonly projects: readonly Project[]; readonly threads: readonly ThreadShell[] }; readonly resolvedRepositoryIdentityRoots?: readonly string[] }
 	| { readonly kind: 'project.updated'; readonly project: Project }
 	| { readonly kind: 'project.removed'; readonly projectId: string }
 	| { readonly kind: 'thread.updated'; readonly location: 'active' | 'archive'; readonly thread: ThreadShell }

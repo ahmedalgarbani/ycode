@@ -88,7 +88,7 @@ export class RpcClient {
 			if (frame.exit._tag === 'Success') {
 				pending.resolve(frame.exit.value);
 			} else {
-				pending.reject(new RpcError(failureMessage(frame.exit.cause)));
+				pending.reject(new RpcError(failureMessage(frame.exit.cause), { cause: frame.exit.cause }));
 			}
 		}
 	}
@@ -120,8 +120,8 @@ export function failureMessage(cause: unknown): string {
 		if (typeof value !== 'object' || value === null) {
 			continue;
 		}
-		const { detail, message } = value as { detail?: unknown; message?: unknown };
-		const text = [detail, message].find(candidate => typeof candidate === 'string' && candidate.trim() !== '');
+		const { detail, message, defect } = value as { detail?: unknown; message?: unknown; defect?: unknown };
+		const text = [detail, message, defect].find(candidate => typeof candidate === 'string' && candidate.trim() !== '');
 		if (typeof text === 'string') {
 			return text;
 		}

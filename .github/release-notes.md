@@ -11,4 +11,6 @@ The files are not signed with a paid certificate, so the system warns you the fi
 - **Ubuntu 23.10 or later**: if YCode does not start, run `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox` in its folder.
 - **macOS**: move YCode to Applications, then run `xattr -dr com.apple.quarantine /Applications/YCode.app` in Terminal.
 
-On first use, the agent panel offers to download the agent engine (about 550 MB). **Agents run commands and edit files without asking by default**; you can change this under the text box.
+On first use, the agent panel offers to download the agent engine (about 550 MB). **Agents edit files without asking by default, and ask before most commands**; you can change this under the text box.
+
+The VPN takes a WireGuard `.conf` file in the **VPN** view. It covers the IDE only, not the rest of the computer.

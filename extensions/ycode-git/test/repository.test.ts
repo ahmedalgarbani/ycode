@@ -130,6 +130,16 @@ describe('repository', () => {
 		assert.equal((await repository.stashes()).length, 1);
 	});
 
+	test('stashing everything takes unversioned files along and brings them back', async () => {
+		write('a.txt', 'mine\n');
+		write('new.txt', 'new');
+		await repository.stash('all');
+		assert.deepEqual((await repository.status()).changes, []);
+		assert.equal(fs.existsSync(path.join(root, 'new.txt')), false);
+		await repository.useStash((await repository.stashes())[0].hash, 'pop');
+		assert.deepEqual([read('a.txt'), read('new.txt')], ['mine\n', 'new']);
+	});
+
 	test('a renamed file can be stashed', async () => {
 		git('mv', 'dir/c d.txt', 'moved.txt');
 		await repository.stash('rename', (await repository.status()).changes);

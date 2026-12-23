@@ -147,8 +147,8 @@ const ITEMS = {
 		return element('div', 'user', item.attachments?.length ? element('div', 'dim', item.attachments.map(({ name }) => `🖼 ${name}`).join('  ')) : undefined, text);
 	},
 	assistant_message: item => item.text ? markdown(item.text) : undefined,
-	proposed_plan: (item, last) => element('div', 'card', element('div', 'title', 'Plan'), markdown(item.markdown ?? ''),
-		last && !item.streaming && element('div', 'buttons', button('Start building', node => { node.disabled = true; send({ type: 'implement', itemId: item.id }); }))),
+	proposed_plan: (item, ready) => element('div', 'card', element('div', 'title', 'Plan'), markdown(item.markdown ?? ''),
+		ready && element('div', 'buttons', button('Start building', node => { node.disabled = true; send({ type: 'implement', itemId: item.id }); }))),
 	todo_list: item => element('div', 'card todo', ...item.steps.map(step => {
 		const node = element('div', step.status, element('span', 'mark', { completed: '✓', running: '●' }[step.status] ?? '○'), element('span', '', step.text));
 		node.dir = 'auto';
@@ -166,9 +166,11 @@ const ITEMS = {
 	handoff: () => element('div', 'notice', 'Another agent took over'),
 };
 
-/** Undefined for entries with nothing to show. */
-function drawItem(item, last) {
-	const node = isStep(item) ? STEPS[item.type](item) : ITEMS[item.type]?.(item, last);
+/** Undefined for entries with nothing to show. `ready` means that a plan can be carried out now. */
+function drawItem(item, ready) {
+	// The engine reports this for every message; it only matters when it fails.
+	if (item.input === 'Preparing workspace' && item.status === 'completed') { return undefined; }
+	const node = isStep(item) ? STEPS[item.type](item) : ITEMS[item.type]?.(item, ready);
 	if (node) { node.dataset.id = item.id; }
 	return node;
 }

@@ -8,7 +8,8 @@ function element(tag, className, ...children) {
 }
 
 const INLINE = /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([\s\S]+?)\*\*|__([^_]+?)__|(?<![\w*])\*([^*\n]+?)\*(?!\w)|(?<!\w)_([^_\n]+?)_(?!\w)|~~([^~]+?)~~|\[([^\]\n]+)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)|(https?:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?'"])/g;
-const FILE = /^(?:\.{0,2}\/)?[\w@.()[\]-]+(?:[\\/][\w@.()[\] -]+)*\.[A-Za-z]\w{0,9}(?::(\d+))?(?:[:-]\d+)?$/;
+/** A path, or a single name with an ending that is unlikely to be code such as `item.cost`. */
+const FILE = /^(?=[^:]*[\\/]|[^:]+\.(?:[cm]?[jt]sx?|json|md|txt|css|s[ac]ss|less|html?|vue|svelte|py|ipynb|rb|php|java|kts?|swift|go|rs|c|h|cc|cpp|hpp|cs|dart|sh|ps1|bat|sql|ya?ml|toml|ini|env|xml|gradle|lock|svg|png|csv)(?::|$))(?:\.{0,2}\/)?[\w@.()[\]-]+(?:[\\/][\w@.()[\] -]+)*\.[A-Za-z]\w{0,9}(?::(\d+))?(?:[:-]\d+)?$/;
 
 function fileLink(target, label) {
 	const [, line] = FILE.exec(target);

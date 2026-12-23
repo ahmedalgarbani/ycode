@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Checkpoint, FileSummary } from '../engine/wire';
+import { Undo } from './undo';
 
 const SCHEME = 'ycode-checkpoint';
 
@@ -34,6 +35,23 @@ export class CheckpointFiles implements vscode.TextDocumentContentProvider {
 
 	async openFile(folder: string, before: Checkpoint, after: Checkpoint, file: string): Promise<void> {
 		await vscode.commands.executeCommand('vscode.diff', this.uri(folder, before, file), this.uri(folder, after, file), `${path.basename(file)} (Agent)`, { preview: true });
+	}
+
+	/** Returns whether the changes were taken back. */
+	async undo(folder: string, before: Checkpoint, after: Checkpoint, files: readonly FileSummary[]): Promise<boolean> {
+		const list = files.slice(0, 10).map(({ path: file }) => file).join('\n') + (files.length > 10 ? `\nand ${files.length - 10} more` : '');
+		if (!await vscode.window.showWarningMessage('Undo these changes?', { modal: true, detail: `${list}\n\nOther edits stay as they are, and so does the conversation.` }, 'Undo')) {
+			return false;
+		}
+		const undo = await Undo.create(await gitPath(), folder, before.ref, after.ref);
+		if (await undo.reverse()) {
+			return true;
+		}
+		if (!await vscode.window.showWarningMessage('These files were changed again since.', { modal: true, detail: 'Restoring them also loses the later edits.' }, 'Restore Anyway')) {
+			return false;
+		}
+		await undo.restore();
+		return true;
 	}
 
 	async openAll(folder: string, before: Checkpoint, after: Checkpoint, files: readonly FileSummary[]): Promise<void> {

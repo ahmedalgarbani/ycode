@@ -4,6 +4,7 @@ import { AdvancedSettings, AgentManager, AgentPanel, CreateChat, errorMessage } 
 import { Chat } from './chat/chat';
 import { CheckpointFiles } from './chat/checkpoints';
 import { ConversationLibrary } from './conversationCommands';
+import { RpcError } from './engine/rpc';
 import { localFolders, relativeTo } from './folders';
 import { CodeContext, fixPrompt, Problem, REVIEW_PROMPT } from './prompts';
 import { AgentService } from './service';
@@ -21,7 +22,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		try {
 			await task();
 		} catch (error) {
-			log.error(errorMessage(error));
+			log.error(errorMessage(error), error instanceof RpcError ? JSON.stringify(error.cause) : '');
 			if (await vscode.window.showErrorMessage(errorMessage(error), 'Show Log')) {
 				log.show();
 			}

@@ -236,7 +236,10 @@ export class LocalRepository {
 	}
 
 	async merge(ref: string): Promise<void> {
-		await this.git.run(['merge', '--no-edit', '--autostash', ref]);
+		// Refs are given in full because names can be ambiguous, but the message should read as usual.
+		const [, kind, name] = /^refs\/(heads|remotes)\/(.+)$/.exec(ref) ?? [];
+		const message = name ? ['-m', `Merge ${kind === 'heads' ? 'branch' : 'remote-tracking branch'} '${name}'`] : ['--no-edit'];
+		await this.git.run(['merge', ...message, '--autostash', ref]);
 	}
 
 	async rebase(onto: string): Promise<void> {

@@ -39,6 +39,8 @@ export class Chat implements vscode.Disposable {
 	private failure: string | undefined;
 	private screen: ViewState['screen'] = 'chat';
 	private threadId: string | undefined;
+	/** The engine lists a new thread a moment after it was made, so one that is missing is only gone if it was there before. */
+	private wasListed = false;
 	private conversation = new Conversation();
 	private subscription: Subscription | undefined;
 	private readonly changedItems = new Set<string>();
@@ -67,6 +69,7 @@ export class Chat implements vscode.Disposable {
 		this.screen = 'chat';
 		if (threadId !== this.threadId || !threadId) {
 			this.threadId = threadId;
+			this.wasListed = false;
 			this.watch();
 		}
 		this.postState();
@@ -196,6 +199,12 @@ export class Chat implements vscode.Disposable {
 			return;
 		}
 		const thread = this.thread(engine);
+		if (!thread && this.wasListed) {
+			// Deleted or archived, here or in another window.
+			this.threadId = undefined;
+			this.watch();
+		}
+		this.wasListed = !!thread;
 		this.onTitle(thread?.title);
 		this.post({ type: 'state', state: this.state(engine, thread) });
 	}
@@ -346,9 +355,8 @@ export class Chat implements vscode.Disposable {
 			if (this.conversation.activeRun) {
 				throw new Error('Stop the agent first.');
 			}
-			const answer = await vscode.window.showWarningMessage('Undo these changes?', { modal: true, detail: 'The files and the conversation go back to how they were before this step. Later changes to these files are lost too, including yours.' }, 'Undo');
-			if (answer) {
-				await engine.rollBack(threadId, pair.before.scopeId, pair.before.id);
+			if (await this.files.undo(folder, pair.before, pair.after, item.files ?? [])) {
+				void vscode.window.setStatusBarMessage('$(check) The changes were undone.', 5000);
 			}
 		}
 	}

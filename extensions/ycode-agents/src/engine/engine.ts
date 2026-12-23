@@ -29,6 +29,7 @@ export class Engine {
 	readonly projects = new Map<string, Project>();
 	readonly threads = new Map<string, ThreadShell>();
 	providers: readonly Provider[] = [];
+	private listed = false;
 
 	private constructor(private readonly rpc: RpcClient, private readonly onChange: (what: 'threads' | 'providers') => void) { }
 
@@ -56,6 +57,10 @@ export class Engine {
 	private onShell(event: ShellEvent): boolean {
 		switch (event.kind) {
 			case 'snapshot':
+				if (this.listed && event.resolvedRepositoryIdentityRoots) {
+					return false;
+				}
+				this.listed = true;
 				this.projects.clear();
 				this.threads.clear();
 				event.snapshot.projects.forEach(project => this.projects.set(project.id, project));
@@ -125,7 +130,7 @@ export class Engine {
 	async send(threadId: string, text: string, options: { images?: readonly ImageUpload[]; modelSelection?: ModelSelection; planId?: string } = {}): Promise<void> {
 		const messageId = id();
 		await this.command('message.dispatch', {
-			threadId, messageId, text, createdBy: 'user',
+			threadId, messageId, text, createdBy: 'user', creationSource: 'web',
 			attachments: await this.upload(threadId, messageId, options.images),
 			...options.modelSelection && { modelSelection: options.modelSelection },
 			...options.planId && { sourcePlanRef: { threadId, planId: options.planId } },
@@ -181,11 +186,6 @@ export class Engine {
 
 	async delete(threadId: string): Promise<void> {
 		await this.command('thread.delete', { threadId });
-	}
-
-	/** Files and conversation go back to how they were at the checkpoint. */
-	async rollBack(threadId: string, scopeId: string, checkpointId: string): Promise<void> {
-		await this.command('checkpoint.rollback', { threadId, scopeId, checkpointId, restoreFiles: true });
 	}
 
 	async searchFiles(folder: string, query: string): Promise<readonly { readonly path: string; readonly kind: string }[]> {

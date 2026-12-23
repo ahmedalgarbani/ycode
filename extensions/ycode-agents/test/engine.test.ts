@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toAgentCards, toComposer, toViewItem } from '../src/chat/viewModel';
+import { Engine } from '../src/engine/engine';
 import { Conversation } from '../src/engine/conversation';
 import { readiness, usableSelection, withChoice } from '../src/engine/providers';
 import { failureMessage, RpcClient, Socket } from '../src/engine/rpc';
@@ -139,4 +140,35 @@ test('the message box shows the chosen options', () => {
 	assert.deepEqual(labels(selection), ['High']);
 	assert.deepEqual(labels(withChoice(withChoice(selection, 'effort', 'high'), 'effort', 'low')), ['Low']);
 	assert.equal(toComposer([provider('a')], selection, 'auto-accept-edits', 'plan').access, 'Edit files');
+});
+
+test('messages carry everything the engine insists on', async () => {
+	const { socket, rpc } = connect();
+	const opening = Engine.open(rpc, () => { });
+	socket.receive({ _tag: 'Chunk', requestId: '1', values: [{ kind: 'snapshot', snapshot: { projects: [], threads: [] } }] });
+	socket.receive({ _tag: 'Chunk', requestId: '2', values: [{ type: 'snapshot', config: { providers: [provider('a')] } }] });
+	const engine = await opening;
+	const sending = engine.send('t', 'hi', { planId: 'p' });
+	await new Promise(resolve => setImmediate(resolve));
+	const { id, tag, payload } = socket.sent.at(-1);
+	assert.equal(tag, 'orchestration.dispatchCommand');
+	assert.deepEqual({ ...payload, commandId: '', messageId: '' }, {
+		type: 'message.dispatch', commandId: '', messageId: '', threadId: 't', text: 'hi', attachments: [], createdBy: 'user', creationSource: 'web',
+		sourcePlanRef: { threadId: 't', planId: 'p' }, deliveryIntent: 'auto', dispatchMode: { type: 'start_immediately' },
+	});
+	socket.receive({ _tag: 'Exit', requestId: id, exit: { _tag: 'Success', value: {} } });
+	await sending;
+	engine.close();
+});
+
+test('later details about projects do not empty the lists', async () => {
+	const { socket, rpc } = connect();
+	const opening = Engine.open(rpc, () => { });
+	const project = { id: 'p', title: 'P', workspaceRoot: '/p' };
+	socket.receive({ _tag: 'Chunk', requestId: '1', values: [{ kind: 'snapshot', snapshot: { projects: [project], threads: [{ id: 't', projectId: 'p' }] } }] });
+	socket.receive({ _tag: 'Chunk', requestId: '2', values: [{ type: 'snapshot', config: { providers: [] } }] });
+	const engine = await opening;
+	socket.receive({ _tag: 'Chunk', requestId: '1', values: [{ kind: 'snapshot', snapshot: { projects: [], threads: [] }, resolvedRepositoryIdentityRoots: ['/p'] }] });
+	assert.deepEqual([[...engine.projects.keys()], [...engine.threads.keys()]], [['p'], ['t']]);
+	engine.close();
 });
