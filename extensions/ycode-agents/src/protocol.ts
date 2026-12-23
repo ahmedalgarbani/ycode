@@ -47,7 +47,7 @@ export const FRAME_SHORTCUTS: Readonly<Record<string, string>> = {
 	'c:Digit1': 'workbench.action.focusFirstEditorGroup',
 	'cs:KeyE': 'workbench.view.explorer',
 	'cs:KeyF': 'workbench.view.search',
-	'cs:KeyG': 'workbench.view.scm',
+	'cs:KeyG': 'ycode.git.openCommit',
 	'cs:KeyX': 'workbench.view.extensions',
 	'ca:KeyE': 'ycode.agents.toggleManager',
 	'ca:KeyL': 'ycode.agents.togglePanel',

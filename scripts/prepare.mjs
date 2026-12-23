@@ -51,12 +51,13 @@ function applyPatches() {
 	}
 }
 
-function copyExtension() {
-	const name = 'ycode-agents';
-	const destination = path.join(target, 'extensions', name);
+function copyExtensions() {
 	const generated = new Set(['out', 'dist', 'node_modules']);
-	fs.rmSync(destination, { recursive: true, force: true });
-	fs.cpSync(path.join(root, 'extensions', name), destination, { recursive: true, filter: source => !generated.has(path.basename(source)) });
+	for (const name of fs.readdirSync(path.join(root, 'extensions'))) {
+		const destination = path.join(target, 'extensions', name);
+		fs.rmSync(destination, { recursive: true, force: true });
+		fs.cpSync(path.join(root, 'extensions', name), destination, { recursive: true, filter: source => !generated.has(path.basename(source)) });
+	}
 }
 
 function applyProduct() {
@@ -80,7 +81,7 @@ function applyBranding() {
 
 fetchUpstream();
 applyPatches();
-copyExtension();
+copyExtensions();
 applyProduct();
 applyBranding();
 console.log(`YCode source is ready in ${target}`);

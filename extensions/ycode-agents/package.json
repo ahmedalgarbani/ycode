@@ -183,6 +183,11 @@
       ],
       "view/title": [
         {
+          "command": "ycode.agents.reviewChanges",
+          "when": "view == ycode.git.commit",
+          "group": "navigation@9"
+        },
+        {
           "command": "ycode.agents.newTask",
           "when": "view == ycode.agents.threads",
           "group": "navigation@1"
