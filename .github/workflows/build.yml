@@ -2,22 +2,28 @@ name: Build app
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    branches: [ycode-ide]
+    # Raise "version" in package.json to publish a new release.
+    paths: [package.json, .github/workflows/build.yml]
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: linux-x64 }
           - { os: windows-latest, target: win32-x64 }
+          - { os: ubuntu-latest, target: linux-x64 }
           - { os: macos-latest, target: darwin-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
       GITHUB_TOKEN: ${{ github.token }}
+      NODE_OPTIONS: --max-old-space-size=8192
     steps:
       - uses: actions/checkout@v4
       - run: node scripts/prepare.mjs
@@ -27,11 +33,22 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev
       - run: node scripts/build.mjs
-      # tar keeps the executable bits and symlinks that upload-artifact drops.
-      - run: tar -czf YCode-${{ matrix.target }}.tar.gz YCode-${{ matrix.target }}
-        shell: bash
-        working-directory: dist
+      - run: node scripts/package.mjs
+      - name: Install and start YCode
+        if: runner.os == 'Windows'
+        run: ./scripts/smoke-test.ps1
       - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
         with:
-          name: YCode-${{ matrix.target }}
-          path: dist/YCode-${{ matrix.target }}.tar.gz
+          name: windows-smoke-test
+          path: smoke-test
+          if-no-files-found: ignore
+      - name: Publish
+        shell: bash
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          # The first job to get here creates the release.
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "YCode $tag" --notes-file .github/release-notes.md || gh release view "$tag" > /dev/null
+          files=()
+          for file in dist/*.exe dist/*.zip dist/*.tar.gz; do [ -f "$file" ] && files+=("$file"); done
+          gh release upload "$tag" "${files[@]}" --clobber

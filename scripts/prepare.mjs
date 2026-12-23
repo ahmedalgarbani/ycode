@@ -22,6 +22,8 @@ function fetchUpstream() {
 		console.log(`Fetching VS Code ${upstream.tag}…`);
 		fs.mkdirSync(target, { recursive: true });
 		git('init', '--quiet');
+		// Patches need the line endings of the repository, also on Windows.
+		git('config', 'core.autocrlf', 'false');
 		git('remote', 'add', 'origin', upstream.repository);
 	}
 	const has = () => {

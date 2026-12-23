@@ -6,6 +6,10 @@ An IDE built from the Visual Studio Code source with coding agents as a first-cl
 
 > YCode is unofficial. It is not affiliated with Microsoft, T3 Tools or Google. See [NOTICE.md](NOTICE.md).
 
+## Download
+
+Get the latest test build for Windows, Linux or macOS (Apple silicon) from [Releases](https://github.com/ahmedalgarbani/ycode/releases). On Windows, download `YCodeSetup-x64.exe`. The files are not signed with a paid certificate, so the system warns you the first time; the release notes explain what to do.
+
 ## Features
 
 **From T3 Code** (its interface, inside the IDE)
@@ -53,7 +57,7 @@ node scripts/dev.mjs       # compiles and starts it
 node scripts/build.mjs     # or: builds the application into ./dist
 ```
 
-The **Build app** workflow builds it for Linux x64, Windows x64 and macOS on Apple silicon.
+The **Build app** workflow does this on GitHub for all three systems and publishes a release when `version` in `package.json` changes.
 
 On first use, the agent panel offers to download the T3 Code engine (about 550 MB) to `~/.ycode/agents`. Then sign in to a provider in the agent settings.
 
