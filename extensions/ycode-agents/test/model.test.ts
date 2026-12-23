@@ -4,7 +4,7 @@ import { firstLine } from '../src/hostClient';
 import { engineEnv } from '../src/paths';
 import { codePrompt, fixPrompt } from '../src/prompts';
 import { linkToOpen, shortcutCommand } from '../src/protocol';
-import { sortThreads, Thread, threadChanges, threadPath, threadPhase } from '../src/threads';
+import { sortThreads, Thread, threadChanges, threadPhase } from '../src/threads';
 
 const thread = (id: string, status: string, more: Partial<Thread> = {}): Thread => ({ threadId: id, title: id, status, model: 'm', providerInstanceId: 'p', updatedAt: '2026-01-01', ...more });
 
@@ -21,10 +21,6 @@ test('reports each transition once and nothing for threads seen for the first ti
 	const before = new Map([['a', 'running'], ['b', 'running'], ['c', 'running']] as const);
 	assert.deepEqual(threadChanges(before, threads).map(change => [change.thread.threadId, change.phase]), [['a', 'done'], ['b', 'attention'], ['c', 'failed']]);
 	assert.deepEqual(threadChanges(new Map(threads.map(item => [item.threadId, threadPhase(item)])), threads), []);
-});
-
-test('thread ids are escaped in paths', () => {
-	assert.equal(threadPath('env', 'mcp:1/2'), '/env/mcp%3A1%2F2');
 });
 
 test('code containing fences stays inside the prompt fence', () => {

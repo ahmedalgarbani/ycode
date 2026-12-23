@@ -44,6 +44,8 @@ describe('AgentProxy', () => {
 			} else if (req.url === '/api/auth/browser-session') {
 				res.setHeader('set-cookie', `${COOKIE}; Path=/; HttpOnly; SameSite=Lax`);
 				res.end('{}');
+			} else if (req.url === '/api/auth/websocket-ticket') {
+				res.writeHead(req.headers.cookie === COOKIE ? 200 : 401).end(JSON.stringify({ ticket: 'socket-ticket' }));
 			} else if (req.url === '/other') {
 				res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': `default-src 'none'; frame-ancestors 'none'`, 'x-frame-options': 'DENY' }).end('<head></head>');
 			} else {
@@ -83,6 +85,16 @@ describe('AgentProxy', () => {
 		assert.equal((await request('/', { origin: 'https://evil.example' })).status, 403);
 		assert.equal((await request('/api/x', {}, 'POST')).status, 403);
 		assert.equal((await request('/api/x', { origin: `http://127.0.0.1:${port}` }, 'POST')).status, 200);
+	});
+
+	test('gives socket tickets to the application only, and signs in once', async () => {
+		assert.notEqual((await request('/__ycode/socket')).status, 200);
+		const before = credentials;
+		for (let i = 0; i < 2; i++) {
+			assert.deepEqual(await request('/__ycode/socket', { 'x-ycode-secret': SECRET }).then(({ status, body }) => [status, body]), [200, 'socket-ticket']);
+		}
+		assert.equal(credentials, before + 1);
+		assert.match(await upgrade({ 'x-ycode-secret': SECRET }), /101/);
 	});
 
 	test('checks the origin of WebSockets', async () => {

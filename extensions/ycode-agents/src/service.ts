@@ -3,34 +3,35 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { EngineError, HostClient } from './hostClient';
+import { Engine, NewThread } from './engine/engine';
+import { RpcClient } from './engine/rpc';
+import { usableSelection } from './engine/providers';
+import { InteractionMode, ModelSelection, Project, RuntimeMode, ThreadShell } from './engine/wire';
 import { localFolders } from './folders';
-import { parseThreads, Thread, threadPath } from './threads';
+import { HostClient } from './hostClient';
+import { threadPhase, toThread } from './threads';
 
-const NO_PROJECT = /No T3 Code project matches/;
-const NO_MODEL = /no default model/;
-const ALREADY_EXISTS = /already exists/;
+/** How the next conversation starts: whatever was used last. */
+export interface Defaults {
+	readonly modelSelection?: ModelSelection;
+	readonly runtimeMode: RuntimeMode;
+	readonly interactionMode: InteractionMode;
+}
 
-export type StartResult = { readonly kind: 'started'; readonly threadId: string } | { readonly kind: 'needsModel' };
+const DEFAULTS = 'chatDefaults';
 
-const LAST_MODEL = 'lastModel';
-type LastModel = Pick<Thread, 'providerInstanceId' | 'model' | 'updatedAt'>;
-
-/** What the rest of the extension needs from the engine, in terms of folders and threads. */
+/** The agents of this window: installs and starts the engine, and keeps a connection to it. */
 export class AgentService implements vscode.Disposable {
-	private readonly disconnected = new vscode.EventEmitter<void>();
-	readonly onDidDisconnect = this.disconnected.event;
-	private readonly prepared = new vscode.EventEmitter<void>();
-	/** The engine runs and knows this window's folders. */
-	readonly onDidPrepare = this.prepared.event;
+	private readonly changed = new vscode.EventEmitter<'threads' | 'providers' | 'connection'>();
+	readonly onDidChange = this.changed.event;
 	readonly dataDir: string;
 	private readonly client: HostClient;
 	private installing: Promise<void> | undefined;
-	private preparing: Promise<void> | undefined;
+	private connecting: Promise<Engine> | undefined;
+	private current: Engine | undefined;
 
 	constructor(private readonly context: vscode.ExtensionContext, readonly log: vscode.LogOutputChannel) {
 		const settings = () => vscode.workspace.getConfiguration('ycode.agents');
-		context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => this.preparing = undefined));
 		this.dataDir = settings().get<string>('dataDirectory') || path.join(os.homedir(), '.ycode', 'agents');
 		this.client = new HostClient({
 			dataDir: this.dataDir,
@@ -39,140 +40,127 @@ export class AgentService implements vscode.Disposable {
 			editorCommand: { electron: process.execPath, cli: path.join(vscode.env.appRoot, 'out', 'cli.js') },
 		}, path.join(__dirname, 'host.js'), {
 			keepRunning: () => settings().get('keepRunning', false),
-			onDisconnected: () => this.onDisconnected(),
+			onDisconnected: () => this.current?.close(),
 			log: message => log.info(message),
 		});
+		void this.client.followVpn();
 	}
 
 	get isInstalled(): boolean {
 		return this.client.isInstalled;
 	}
 
-	get isConnected(): boolean {
-		return this.client.current !== undefined;
+	/** The connection, if there is one now. */
+	get engine(): Engine | undefined {
+		return this.current;
 	}
 
-	install(): Promise<void> {
-		return this.installing ??= Promise.resolve(vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Downloading the agent engine', cancellable: true }, (_, token) => {
+	install(onOutput: (text: string) => void = () => { }): Promise<void> {
+		return this.installing ??= Promise.resolve(vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Setting up agents', cancellable: true }, (_, token) => {
 			const abort = new AbortController();
 			token.onCancellationRequested(() => abort.abort());
-			return this.client.install(text => this.log.info(text.trim()), abort.signal);
+			return this.client.install(text => {
+				this.log.info(text.trim());
+				onOutput(text);
+			}, abort.signal);
 		})).finally(() => this.installing = undefined);
 	}
 
-	/** Starts the engine if needed, adds this window's folders to it and gives its page the IDE's colours. */
-	prepare(): Promise<void> {
-		return this.preparing ??= (async () => {
-			await this.client.connect();
-			try {
-				for (const folder of localFolders()) {
-					await this.ensureProject(folder.uri.fsPath);
-				}
-				await this.applyTheme();
-			} catch (error) {
-				// The engine is usable without either.
-				this.log.warn(`Could not prepare the workspace: ${error instanceof Error ? error.message : error}`);
-			}
-			this.prepared.fire();
+	/** Starts the engine if needed and connects to it. */
+	connect(): Promise<Engine> {
+		return this.connecting ??= (async () => {
+			const socket = await this.client.openSocket();
+			const rpc = new RpcClient(socket as never, () => {
+				this.current = this.connecting = undefined;
+				this.changed.fire('connection');
+			});
+			const engine = await Engine.open(rpc, what => this.current && this.changed.fire(what));
+			this.current = engine;
+			this.changed.fire('connection');
+			return engine;
 		})().catch(error => {
-			this.preparing = undefined;
+			this.connecting = undefined;
 			throw error;
 		});
 	}
 
-	/** Applied once per version of the theme file, so a theme the user picks later stays. */
-	private async applyTheme(): Promise<void> {
+	/** Agents of any window that are in the middle of something. */
+	get runningCount(): number {
+		return [...this.current?.threads.values() ?? []].filter(thread => threadPhase(toThread(thread)) === 'running').length;
+	}
+
+	// --- Folders
+
+	projectOf(folder: string): Project | undefined {
+		const wanted = comparable(folder);
+		return [...this.current?.projects.values() ?? []].find(project => comparable(project.workspaceRoot) === wanted);
+	}
+
+	/** The engine only works in folders it knows. */
+	async ensureProject(folder: string): Promise<Project> {
+		const engine = await this.connect();
+		return this.projectOf(folder) ?? engine.addProject(folder);
+	}
+
+	/** Conversations of the open folders, or of one of them. */
+	threadsOf(folder?: string): ThreadShell[] {
+		const projects = new Set((folder ? [folder] : localFolders().map(({ uri }) => uri.fsPath)).map(path => this.projectOf(path)?.id));
+		return [...this.current?.threads.values() ?? []].filter(thread => projects.has(thread.projectId));
+	}
+
+	// --- Defaults
+
+	get defaults(): Defaults {
+		const saved = this.context.globalState.get<Partial<Defaults>>(DEFAULTS);
+		return {
+			runtimeMode: saved?.runtimeMode ?? 'auto-accept-edits',
+			interactionMode: saved?.interactionMode ?? 'default',
+			modelSelection: usableSelection(this.current?.providers ?? [], saved?.modelSelection),
+		};
+	}
+
+	async setDefaults(change: Partial<Defaults>): Promise<void> {
+		await this.context.globalState.update(DEFAULTS, { ...this.context.globalState.get<Partial<Defaults>>(DEFAULTS), ...change });
+	}
+
+	/** Returns the new thread, or undefined while no agent is ready to use. */
+	async startThread(folder: string, thread: Pick<NewThread, 'text' | 'title' | 'images' | 'worktreeBase'>): Promise<string | undefined> {
+		const project = await this.ensureProject(folder);
+		const { modelSelection, runtimeMode, interactionMode } = this.defaults;
+		return modelSelection && this.current?.startThread({ ...thread, projectId: project.id, modelSelection, runtimeMode, interactionMode });
+	}
+
+	// --- The engine's own page, for settings that have no place in the IDE yet
+
+	async openPage(target: string): Promise<string> {
 		const file = this.context.asAbsolutePath('media/engine-theme.json');
 		const version = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+		// Once per version of the file, so that a theme the user picks there stays.
 		if (this.context.globalState.get('engineTheme') !== version) {
 			await this.client.run(['theme', 'set', file, '--id', 'ycode']);
 			await this.context.globalState.update('engineTheme', version);
 		}
-	}
-
-	private onDisconnected(): void {
-		this.preparing = undefined;
-		this.disconnected.fire();
-	}
-
-	async openUrl(target: string): Promise<string> {
-		await this.prepare();
 		return this.client.openUrl(target);
-	}
-
-	async threadUrl(threadId: string): Promise<string> {
-		return threadPath((await this.client.connect()).environmentId, threadId);
-	}
-
-	/** Makes the folder known to the engine, which lists projects rather than arbitrary folders. */
-	async ensureProject(folder: string): Promise<void> {
-		try {
-			await this.client.run(['project', 'add', folder]);
-			this.log.info(`Added project ${folder}`);
-		} catch (error) {
-			if (!(error instanceof EngineError) || !ALREADY_EXISTS.test(error.message)) {
-				throw error;
-			}
-		}
-	}
-
-	async listThreads(folder: string): Promise<Thread[]> {
-		try {
-			const threads = parseThreads(await this.client.run(['thread', 'list', '--project', folder, '--json']));
-			await this.rememberModel(threads);
-			return threads;
-		} catch (error) {
-			if (error instanceof EngineError && NO_PROJECT.test(error.message)) {
-				return [];
-			}
-			throw error;
-		}
-	}
-
-	/** Kept across folders and windows, so that the first task in a new folder does not have to ask. */
-	private async rememberModel(threads: readonly Thread[]): Promise<void> {
-		const known = this.context.globalState.get<LastModel>(LAST_MODEL);
-		const newest = threads.reduce<LastModel | undefined>((last, thread) => !last || thread.updatedAt > last.updatedAt ? thread : last, known);
-		if (newest && newest !== known) {
-			const { providerInstanceId, model, updatedAt } = newest;
-			await this.context.globalState.update(LAST_MODEL, { providerInstanceId, model, updatedAt });
-		}
-	}
-
-	async startThread(folder: string, prompt: string, options: { title?: string; worktreeBase?: string } = {}): Promise<StartResult> {
-		await this.ensureProject(folder);
-		const args = ['thread', 'start', folder, '-', '--json'];
-		// Without a title of ours the first line would be used, which is only right for typed tasks.
-		args.push(...options.title ? ['--title', options.title] : ['--generate-title']);
-		if (options.worktreeBase) {
-			args.push('--worktree', options.worktreeBase);
-		}
-		const run = async (model: string[]) => JSON.parse(await this.client.run([...args, ...model], prompt)).threadId as string;
-		try {
-			return { kind: 'started', threadId: await run([]) };
-		} catch (error) {
-			if (!(error instanceof EngineError) || !NO_MODEL.test(error.message)) {
-				throw error;
-			}
-		}
-		// Without a default model, carry on with the one used last: here if possible, else in any folder.
-		const [here] = (await this.listThreads(folder)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-		const last = here ?? this.context.globalState.get<LastModel>(LAST_MODEL);
-		return last ? { kind: 'started', threadId: await run(['--provider', last.providerInstanceId, '--model', last.model]) } : { kind: 'needsModel' };
-	}
-
-	async sendToThread(threadId: string, prompt: string): Promise<void> {
-		await this.client.run(['thread', 'send', threadId, '-', '--json'], prompt);
 	}
 
 	async stop(): Promise<void> {
 		await this.client.stop();
-		this.onDisconnected();
+		this.current?.close();
 	}
 
 	dispose(): void {
+		this.current?.close();
 		this.client.dispose();
-		this.disconnected.dispose();
-		this.prepared.dispose();
+		this.changed.dispose();
 	}
+}
+
+function comparable(folder: string): string {
+	let real = path.resolve(folder);
+	try {
+		real = fs.realpathSync.native(real);
+	} catch {
+		// A folder that is gone is still known by its name.
+	}
+	return process.platform === 'linux' ? real : real.toLowerCase();
 }

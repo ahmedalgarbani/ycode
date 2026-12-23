@@ -1,0 +1,50 @@
+{
+  "name": "ycode-vpn",
+  "displayName": "YCode VPN",
+  "description": "Sends everything YCode does over the network through a WireGuard VPN. Needs no driver and no administrator rights.",
+  "version": "0.2.0",
+  "publisher": "ycode",
+  "license": "MIT",
+  "private": true,
+  "engines": { "vscode": "^1.100.0" },
+  "main": "./out/extension",
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": { "virtualWorkspaces": true, "untrustedWorkspaces": { "supported": true } },
+  "contributes": {
+    "viewsContainers": { "activitybar": [{ "id": "ycode-vpn", "title": "VPN", "icon": "media/vpn.svg" }] },
+    "views": { "ycode-vpn": [{ "type": "webview", "id": "ycode.vpn.view", "name": "VPN" }] },
+    "commands": [
+      { "command": "ycode.vpn.import", "title": "Add Configuration File…", "category": "VPN", "icon": "$(add)" },
+      { "command": "ycode.vpn.toggle", "title": "Turn On or Off", "category": "VPN" },
+      { "command": "ycode.vpn.choose", "title": "Choose Server…", "category": "VPN" },
+      { "command": "ycode.vpn.settings", "title": "Settings", "category": "VPN", "icon": "$(gear)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "ycode.vpn.import", "when": "view == ycode.vpn.view", "group": "navigation@1" },
+        { "command": "ycode.vpn.settings", "when": "view == ycode.vpn.view", "group": "navigation@2" }
+      ]
+    },
+    "configuration": {
+      "title": "VPN",
+      "properties": {
+        "ycode.vpn.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "ignoreSync": true,
+          "description": "Send YCode's traffic through the VPN: windows, extensions, terminals and agents. While the VPN is not connected, nothing gets out."
+        },
+        "ycode.vpn.bypass": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "scope": "application",
+          "ignoreSync": true,
+          "markdownDescription": "Addresses that are reached without the VPN, for example `192.168.0.0/16` or `*.local`. This computer itself always is."
+        }
+      }
+    }
+  }
+}

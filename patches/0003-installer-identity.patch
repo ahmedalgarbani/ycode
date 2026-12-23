@@ -1,0 +1,45 @@
+diff --git a/build/lib/electron.ts b/build/lib/electron.ts
+index 3a55d04b..a387bfa7 100644
+--- a/build/lib/electron.ts
++++ b/build/lib/electron.ts
+@@ -157,8 +157,8 @@ const electronAssetResolver = electronFeed
+ export const config = {
+ 	version: electronVersion,
+ 	productAppName: product.nameLong,
+-	companyName: 'Microsoft Corporation',
+-	copyright: 'Copyright (C) 2026 Microsoft. All rights reserved',
++	companyName: 'YCode (unofficial)',
++	copyright: 'MIT License. Based on Visual Studio Code - Open Source, Copyright (C) Microsoft Corporation',
+ 	darwinExecutable: product.nameShort,
+ 	darwinIcon: 'resources/darwin/code.icns',
+ 	darwinBundleIdentifier: product.darwinBundleIdentifier,
+diff --git a/build/win32/code.iss b/build/win32/code.iss
+index 40b35aea..ee9dd389 100644
+--- a/build/win32/code.iss
++++ b/build/win32/code.iss
+@@ -8,20 +8,18 @@
+ AppId={#AppId}
+ AppName={#NameLong}
+ AppVerName={#NameVersion}
+-AppPublisher=Microsoft Corporation
+-AppPublisherURL=https://code.visualstudio.com/
+-AppSupportURL=https://code.visualstudio.com/
+-AppUpdatesURL=https://code.visualstudio.com/
++AppPublisher=YCode (unofficial)
++AppPublisherURL=https://github.com/ahmedalgarbani/ycode
++AppSupportURL=https://github.com/ahmedalgarbani/ycode
++AppUpdatesURL=https://github.com/ahmedalgarbani/ycode
+ DefaultGroupName={#NameLong}
+ AllowNoIcons=yes
+ OutputDir={#OutputDir}
+-OutputBaseFilename=VSCodeSetup
++OutputBaseFilename=YCodeSetup
+ Compression=lzma
+ SolidCompression=yes
+ AppMutex={code:GetAppMutex}
+ SetupMutex={code:GetSetupMutex}
+-WizardImageFile="{#RepoDir}\resources\win32\inno-big-100.bmp,{#RepoDir}\resources\win32\inno-big-125.bmp,{#RepoDir}\resources\win32\inno-big-150.bmp,{#RepoDir}\resources\win32\inno-big-175.bmp,{#RepoDir}\resources\win32\inno-big-200.bmp,{#RepoDir}\resources\win32\inno-big-225.bmp,{#RepoDir}\resources\win32\inno-big-250.bmp"
+-WizardSmallImageFile="{#RepoDir}\resources\win32\inno-small-100.bmp,{#RepoDir}\resources\win32\inno-small-125.bmp,{#RepoDir}\resources\win32\inno-small-150.bmp,{#RepoDir}\resources\win32\inno-small-175.bmp,{#RepoDir}\resources\win32\inno-small-200.bmp,{#RepoDir}\resources\win32\inno-small-225.bmp,{#RepoDir}\resources\win32\inno-small-250.bmp"
+ SetupIconFile={#RepoDir}\resources\win32\code.ico
+ UninstallDisplayIcon={app}\{#ExeBasename}.exe
+ ChangesEnvironment=true

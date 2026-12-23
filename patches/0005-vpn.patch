@@ -1,0 +1,98 @@
+diff --git a/src/vs/code/electron-main/app.ts b/src/vs/code/electron-main/app.ts
+index d4668ed7..5bd8d5d5 100644
+--- a/src/vs/code/electron-main/app.ts
++++ b/src/vs/code/electron-main/app.ts
+@@ -107,6 +107,7 @@ import { WebviewMainService } from '../../platform/webview/electron-main/webview
+ import { AgentsWindowOpenSource, ChatSessionToOpen, extractChatSessionToOpen, isFolderToOpen, isWorkspaceToOpen, IWindowOpenable, parseExternalAgentsWindowNewSessionLinkUri } from '../../platform/window/common/window.js';
+ import { FolderLocationsMainService, IFolderLocationsMainService } from '../../platform/windows/electron-main/folderLocationsMainService.js';
+ import { getAllWindowsExcludingOffscreen, isHiddenWindowMode, IWindowsMainService, OpenContext } from '../../platform/windows/electron-main/windows.js';
++import { YCodeVpn } from '../../platform/ycodeVpn/electron-main/ycodeVpn.js';
+ import { ICodeWindow } from '../../platform/window/electron-main/window.js';
+ import { WindowsMainService } from '../../platform/windows/electron-main/windowsMainService.js';
+ import { ActiveWindowManager } from '../../platform/windows/node/windowTracker.js';
+@@ -751,6 +752,11 @@ export class CodeApplication extends Disposable {
+ 		]);
+ 		mark('code/didResolveMachineId');
+ 
++		// Before anything opens a connection
++		const vpn = new YCodeVpn(join(this.environmentMainService.userDataPath, 'User', 'globalStorage', 'ycode.ycode-vpn'), this.environmentMainService.appRoot, this.configurationService, this.logService);
++		this._register(toDisposable(() => vpn.dispose()));
++		await vpn.update();
++
+ 		// Shared process
+ 		const { sharedProcessReady, sharedProcessClient } = this.setupSharedProcess(machineId, sqmId, devDeviceId);
+ 
+diff --git a/src/vs/platform/request/node/requestService.ts b/src/vs/platform/request/node/requestService.ts
+index 0c23c503..2aa319bb 100644
+--- a/src/vs/platform/request/node/requestService.ts
++++ b/src/vs/platform/request/node/requestService.ts
+@@ -89,7 +89,8 @@ export class RequestService extends AbstractRequestService implements IRequestSe
+ 	}
+ 
+ 	async request(options: NodeRequestOptions, token: CancellationToken): Promise<IRequestContext> {
+-		const { proxyUrl, strictSSL } = this;
++		const { strictSSL } = this;
++		const proxyUrl = process.env['YCODE_VPN_PROXY'] || this.proxyUrl;
+ 
+ 		let shellEnv: typeof process.env | undefined = undefined;
+ 		try {
+diff --git a/src/vs/platform/utilityProcess/electron-main/utilityProcess.ts b/src/vs/platform/utilityProcess/electron-main/utilityProcess.ts
+index 56cc2b80..cb335ea3 100644
+--- a/src/vs/platform/utilityProcess/electron-main/utilityProcess.ts
++++ b/src/vs/platform/utilityProcess/electron-main/utilityProcess.ts
+@@ -14,6 +14,7 @@ import { IWindowsMainService } from '../../windows/electron-main/windows.js';
+ import Severity from '../../../base/common/severity.js';
+ import { ITelemetryService } from '../../telemetry/common/telemetry.js';
+ import { toAssignmentContextTelemetry } from '../../telemetry/common/assignmentContext.js';
++import { vpnEnvironment } from '../../ycodeVpn/electron-main/ycodeVpn.js';
+ import { ICodeWindow } from '../../window/electron-main/window.js';
+ import { ILifecycleMainService } from '../../lifecycle/electron-main/lifecycleMainService.js';
+ import { removeDangerousEnvVariables, restoreSnapExportedVariables } from '../../../base/common/processes.js';
+@@ -312,6 +313,8 @@ export class UtilityProcess extends Disposable {
+ 			}
+ 		}
+ 
++		Object.assign(env, vpnEnvironment());
++
+ 		// Remove any environment variables that are not allowed
+ 		removeDangerousEnvVariables(env);
+ 
+diff --git a/src/vs/platform/windows/electron-main/windowImpl.ts b/src/vs/platform/windows/electron-main/windowImpl.ts
+index 1c5d06b3..c10c8d5a 100644
+--- a/src/vs/platform/windows/electron-main/windowImpl.ts
++++ b/src/vs/platform/windows/electron-main/windowImpl.ts
+@@ -13,6 +13,7 @@ import { FileAccess, Schemas } from '../../../base/common/network.js';
+ import { join } from '../../../base/common/path.js';
+ import { getMarks, mark } from '../../../base/common/performance.js';
+ import { isTahoeOrNewer, isLinux, isMacintosh, isWindows } from '../../../base/common/platform.js';
++import { applyUserProxy } from '../../ycodeVpn/electron-main/ycodeVpn.js';
+ import { URI } from '../../../base/common/uri.js';
+ import { localize } from '../../../nls.js';
+ import { release } from 'os';
+@@ -1325,8 +1326,7 @@ export class CodeWindow extends BaseWindow implements ICodeWindow {
+ 				const proxyRules = newHttpProxy || '';
+ 				const proxyBypassRules = newNoProxy ? `${newNoProxy},<local>` : '<local>';
+ 				this.logService.trace(`Setting proxy to '${proxyRules}', bypassing '${proxyBypassRules}'`);
+-				this._win.webContents.session.setProxy({ proxyRules, proxyBypassRules, pacScript: '' });
+-				electron.app.setProxy({ proxyRules, proxyBypassRules, pacScript: '' });
++				applyUserProxy(this._win.webContents.session, { proxyRules, proxyBypassRules, pacScript: '' });
+ 			}
+ 		}
+ 	}
+diff --git a/src/vs/workbench/api/node/proxyResolver.ts b/src/vs/workbench/api/node/proxyResolver.ts
+index ba137d4d..dd02f1a1 100644
+--- a/src/vs/workbench/api/node/proxyResolver.ts
++++ b/src/vs/workbench/api/node/proxyResolver.ts
+@@ -70,9 +70,9 @@ export function connectProxyResolver(
+ 			lookupAuthorization: authInfo => extHostWorkspace.lookupAuthorization(authInfo),
+ 			onDidRequestAuthentication: authenticate => sendTelemetry(mainThreadTelemetry, authenticate, isRemote),
+ 		}),
+-		getProxyURL: () => getExtHostConfigValue<string>(configProvider, isRemote, 'http.proxy'),
+-		getProxySupport: () => getExtHostConfigValue<ProxySupportSetting>(configProvider, isRemote, 'http.proxySupport') || 'off',
+-		getNoProxyConfig: () => getExtHostConfigValue<string[]>(configProvider, isRemote, 'http.noProxy') || [],
++		getProxyURL: () => process.env['YCODE_VPN_PROXY'] || getExtHostConfigValue<string>(configProvider, isRemote, 'http.proxy'),
++		getProxySupport: () => process.env['YCODE_VPN_PROXY'] ? 'override' : getExtHostConfigValue<ProxySupportSetting>(configProvider, isRemote, 'http.proxySupport') || 'off',
++		getNoProxyConfig: () => process.env['YCODE_VPN_PROXY'] ? (process.env['NO_PROXY'] ?? '').split(',') : getExtHostConfigValue<string[]>(configProvider, isRemote, 'http.noProxy') || [],
+ 		isAdditionalFetchSupportEnabled: () => getExtHostConfigValue<boolean>(configProvider, isRemote, 'http.fetchAdditionalSupport', true),
+ 		isWebSocketPatchEnabled: () => getExtHostConfigValue<boolean>(configProvider, isRemote, 'http.webSocketAdditionalSupport', true),
+ 		addCertificatesV1: () => certSettingV1(configProvider, isRemote),

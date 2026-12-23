@@ -2,36 +2,71 @@ name: Build app
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    branches: [ycode-ide]
+    # Raise "version" in package.json to publish a new release.
+    paths: [package.json, .github/workflows/build.yml]
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: linux-x64 }
           - { os: windows-latest, target: win32-x64 }
+          # What is built here only runs on systems with the same or a newer C library.
+          - { os: ubuntu-22.04, target: linux-x64 }
           - { os: macos-latest, target: darwin-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
       GITHUB_TOKEN: ${{ github.token }}
+      NODE_OPTIONS: --max-old-space-size=8192
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/vpn/go.mod
+          cache-dependency-path: native/vpn/go.sum
       - run: node scripts/prepare.mjs
       - uses: actions/setup-node@v4
         with:
           node-version-file: vscode/.nvmrc
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev
+      # VS Code's build strips signatures from the binaries it patches with signtool.
+      - if: runner.os == 'Windows'
+        run: |
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          if (-not $sdk) { throw 'signtool.exe was not found.' }
+          $sdk.DirectoryName >> $env:GITHUB_PATH
       - run: node scripts/build.mjs
-      # tar keeps the executable bits and symlinks that upload-artifact drops.
-      - run: tar -czf YCode-${{ matrix.target }}.tar.gz YCode-${{ matrix.target }}
-        shell: bash
-        working-directory: dist
+      - name: Check that native modules run on Ubuntu 22.04
+        if: runner.os == 'Linux'
+        run: |
+          newest=$(find dist/YCode-linux-x64/resources/app -path '*/build/Release/*.node' -exec objdump -T {} + | grep -o 'GLIBC_2\.[0-9]*' | sort -Vu | tail -1)
+          echo "Needs $newest"
+          [ "$(printf '%s\n' "$newest" GLIBC_2.35 | sort -V | tail -1)" = GLIBC_2.35 ]
+          ELECTRON_RUN_AS_NODE=1 dist/YCode-linux-x64/ycode -e 'require(process.argv[1])' "$PWD/dist/YCode-linux-x64/resources/app/node_modules.asar.unpacked/node-pty/build/Release/pty.node"
+      - run: node scripts/package.mjs
+      - name: Install and start YCode
+        if: runner.os == 'Windows'
+        run: ./scripts/smoke-test.ps1
       - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
         with:
-          name: YCode-${{ matrix.target }}
-          path: dist/YCode-${{ matrix.target }}.tar.gz
+          name: windows-smoke-test
+          path: smoke-test
+          if-no-files-found: ignore
+      - name: Publish
+        shell: bash
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          # The first job to get here creates the release.
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "YCode $tag" --notes-file .github/release-notes.md || gh release view "$tag" > /dev/null
+          files=()
+          for file in dist/*.exe dist/*.zip dist/*.tar.gz; do [ -f "$file" ] && files+=("$file"); done
+          gh release upload "$tag" "${files[@]}" --clobber

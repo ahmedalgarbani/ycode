@@ -1,10 +1,12 @@
 import { execFile, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
-import { engineEnv, engineExecutable, hostLockPath, hostLogPath, hostStatePath, isEngineInstalled } from './paths';
+import { engineEnv, engineExecutable, hostLockPath, hostLogPath, hostStatePath, isEngineInstalled, vpnProxy } from './paths';
 import { CONTROL_PREFIX, HostConfig, HostState, SECRET_HEADER } from './protocol';
 
 const START_TIMEOUT_MS = 90_000;
+/** Of the engine version that the launcher is pinned to. */
+const PROTOCOL_VERSION = 2;
 
 export class EngineError extends Error {
 	constructor(message: string, readonly stderr = '') {
@@ -71,10 +73,23 @@ export class HostClient {
 	private async findRunning(): Promise<HostState | undefined> {
 		try {
 			const state: HostState = JSON.parse(fs.readFileSync(hostStatePath(this.config.dataDir), 'utf8'));
-			return await this.request(state, 'ping') === 'ok' ? state : undefined;
+			if (await this.request(state, 'ping') !== 'ok') {
+				return undefined;
+			}
+			if (state.vpn !== vpnProxy()) {
+				this.options.log('The VPN was turned on or off, so the agent host starts again');
+				await this.stopHost(state);
+				return undefined;
+			}
+			return state;
 		} catch {
 			return undefined;
 		}
+	}
+
+	/** Agents must not go on without a VPN that is on now, or with one that is gone. */
+	async followVpn(): Promise<void> {
+		await this.findRunning();
 	}
 
 	private async launch(): Promise<HostState> {
@@ -164,6 +179,20 @@ export class HostClient {
 		return `${this.origin(state)}${CONTROL_PREFIX}/open?ticket=${encodeURIComponent(ticket)}`;
 	}
 
+	/** Opens the engine's own protocol; the ticket and the secret keep other programs out. */
+	async openSocket(): Promise<WebSocket> {
+		const state = await this.connect();
+		const ticket = await this.request(state, 'socket');
+		const url = `ws://127.0.0.1:${state.proxyPort}/ws?orchestrationProtocol=${PROTOCOL_VERSION}&wsTicket=${encodeURIComponent(ticket)}`;
+		// Node accepts headers here; the DOM type does not know them.
+		const socket: WebSocket = new (WebSocket as unknown as new (url: string, options: object) => WebSocket)(url, { headers: { [SECRET_HEADER]: state.secret } });
+		await new Promise<void>((resolve, reject) => {
+			socket.onopen = () => resolve();
+			socket.onerror = () => reject(new EngineError('Could not connect to the agent engine.'));
+		});
+		return socket;
+	}
+
 	origin(state: HostState): string {
 		return `http://127.0.0.1:${state.proxyPort}`;
 	}
@@ -172,10 +201,14 @@ export class HostClient {
 		const state = this.state ?? await this.findRunning();
 		this.dispose();
 		if (state) {
-			await this.request(state, 'stop');
-			for (let i = 0; i < 50 && isAlive(state.pid); i++) {
-				await new Promise(resolve => setTimeout(resolve, 200));
-			}
+			await this.stopHost(state);
+		}
+	}
+
+	private async stopHost(state: HostState): Promise<void> {
+		await this.request(state, 'stop');
+		for (let i = 0; i < 50 && isAlive(state.pid); i++) {
+			await new Promise(resolve => setTimeout(resolve, 200));
 		}
 	}
 
@@ -207,7 +240,7 @@ export class HostClient {
 	}
 
 	private async request(state: HostState, action: string): Promise<string> {
-		const reply = await fetch(this.controlUrl(state, action), { headers: { [SECRET_HEADER]: state.secret }, signal: AbortSignal.timeout(5_000) });
+		const reply = await fetch(this.controlUrl(state, action), { headers: { [SECRET_HEADER]: state.secret }, signal: AbortSignal.timeout(25_000) });
 		if (!reply.ok) {
 			throw new EngineError(`The agent host answered HTTP ${reply.status}.`);
 		}

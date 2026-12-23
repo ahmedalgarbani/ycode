@@ -2,23 +2,43 @@
 
 [العربية](README.ar.md)
 
-An IDE built from the Visual Studio Code source with coding agents as a first-class part of it: an agent panel beside your code, and an Agent Manager for running many agents at once. The agents run on [T3 Code](https://github.com/pingdotgg/t3code), so YCode has its providers and features.
+An IDE built from the Visual Studio Code source with coding agents as a first-class part of it: a chat beside your code, and an Agent Manager for running many agents at once. It also has Git the way Android Studio does it, and a VPN of its own. [T3 Code](https://github.com/pingdotgg/t3code) works in the background as the engine that runs the agents.
 
 > YCode is unofficial. It is not affiliated with Microsoft, T3 Tools or Google. See [NOTICE.md](NOTICE.md).
 
+## Download
+
+Get the latest test build for Windows, Linux or macOS (Apple silicon) from [Releases](https://github.com/ahmedalgarbani/ycode/releases). On Windows, download `YCodeSetup-x64.exe`. The files are not signed with a paid certificate, so the system warns you the first time; the release notes explain what to do.
+
 ## Features
 
-**From T3 Code** (its interface, inside the IDE)
-- The agents T3 Code supports, such as Claude Code, Codex, Cursor and Antigravity, using your own sign-ins
-- Parallel threads, worktrees, plan mode, approvals, diffs, checkpoints, a terminal, a browser, skills and MCP
-
-**In the IDE, in the style of Antigravity**
-- **Agent panel** next to the editor, and a full-size **Agent Manager** as a tab or in its own window
-- **Threads** view with status, a count in the status bar, and a notification when an agent finishes or needs you
-- **New Task** in the open folder or in its own Git worktree
-- **Ask about code** from the editor, **Fix with Agent** on any error, and **Review Changes** in source control
+**Agents**
+- **Chat** in the side panel and a full-size **Agent Manager** with the chats of all projects. Both are part of the IDE, with its theme, editor and diffs.
+- Your own agents and sign-ins: Claude Code, Codex, Cursor, Antigravity and the others T3 Code supports. **Add or Manage Agents** installs them and signs you in.
+- Model, effort, plan mode and access level under the text box; `@` for files, `/` for commands, and pasted images
+- Approvals and questions in the chat, diffs in the editor, **Review** of all changes, and **Undo**, which takes back only what the agent changed
+- **Separate copy** lets an agent work in its own Git worktree
+- **Ask about code**, **Fix with Agent** on any error, and **Review Changes**
+- Status bar count and a notification when an agent finishes or needs you
 - **Agent rules**: edits the project's `AGENTS.md`
-- Everything VS Code does; extensions come from [Open VSX](https://open-vsx.org)
+
+MCP servers, schedules, usage and other rarely used options are still on T3 Code's own page, under **Advanced Agent Settings**.
+
+**Git like in Android Studio**
+- **Commit** view: check boxes instead of staging, changelists, amend, commit and push, rollback, stash
+- **Git** window: branch tree, commit graph, filters by text, user, date, branch and file, and the changes of each commit
+- Right-click a commit to cherry-pick, revert, reset, undo, tag or branch; right-click a branch to check out, merge, rebase, update, rename or delete
+- Smart Checkout, conflicts with *Accept Yours* and *Accept Theirs*, and a list of the commits before every push
+- Prefer the original? Run **Switch Git Layout**, or set `ycode.git.layout` to `vscode`.
+
+Not included yet: interactive rebase, and committing only some lines of a file.
+
+**VPN**
+- Import a WireGuard `.conf` file in the **VPN** view, or drop it there, and turn the VPN on. It needs no administrator rights and no other program.
+- The IDE, its extensions, the agents, its terminals and Git over HTTPS then use the VPN. The rest of the computer does not.
+- If the tunnel breaks, the IDE goes offline rather than showing your real address.
+
+Everything VS Code does is still there; extensions come from [Open VSX](https://open-vsx.org).
 
 **Conversations from other tools**
 - **Export Conversations** writes Markdown or JSON
@@ -40,12 +60,16 @@ Sources are only read, never changed. Tool results and private reasoning are lef
 | --- | --- | --- |
 | Agent Manager | `Ctrl+Alt+E` | `Cmd+Alt+E` |
 | Agent panel | `Ctrl+Alt+L` | `Cmd+Alt+L` |
-| New task | `Ctrl+Alt+N` | `Cmd+Alt+N` |
+| New chat | `Ctrl+Alt+N` | `Cmd+Alt+N` |
 | Ask about code | `Ctrl+I` or `Ctrl+Alt+K` | `Cmd+I` or `Cmd+Alt+K` |
+| Commit view | `Alt+0` or `Ctrl+Shift+G` | `Ctrl+Alt+0` or `Ctrl+Shift+G` |
+| Git window | `Alt+9` | `Ctrl+Alt+9` |
+
+`ycode.git.androidStudioShortcuts` adds Android Studio's own keys, such as `Ctrl+K` to commit, `Ctrl+Shift+K` to push and `Ctrl+T` to update.
 
 ## Build
 
-You need Git, the Node version in VS Code's `.nvmrc`, and [VS Code's build tools](https://github.com/microsoft/vscode/wiki/How-to-Contribute#prerequisites).
+You need Git, Go, the Node version in VS Code's `.nvmrc`, and [VS Code's build tools](https://github.com/microsoft/vscode/wiki/How-to-Contribute#prerequisites).
 
 ```bash
 node scripts/prepare.mjs   # downloads the VS Code source into ./vscode and applies YCode to it
@@ -53,26 +77,29 @@ node scripts/dev.mjs       # compiles and starts it
 node scripts/build.mjs     # or: builds the application into ./dist
 ```
 
-The **Build app** workflow builds it for Linux x64, Windows x64 and macOS on Apple silicon.
+The **Build app** workflow does this on GitHub for all three systems and publishes a release when `version` in `package.json` changes.
 
-On first use, the agent panel offers to download the T3 Code engine (about 550 MB) to `~/.ycode/agents`. Then sign in to a provider in the agent settings.
+On first use, the agent panel offers to download the T3 Code engine (about 550 MB) to `~/.ycode/agents`. Then choose an agent and sign in to it.
 
 ## Good to know
 
-- **Agents have full access by default.** That is T3 Code's default: they run commands and edit files without asking. Change it under the text box in the agent panel.
+- **Agents edit files without asking by default, and ask before most commands.** Change it under the text box.
 - The engine's telemetry is off unless you turn on `ycode.agents.engineTelemetry`.
 - Agents stop shortly after the last YCode window closes, unless you set `ycode.agents.keepRunning`.
 - Agents work in local folders only, not over SSH, WSL or containers. The engine does not support Intel Macs.
+- The VPN accepts WireGuard files, not OpenVPN ones. Git over SSH, and extensions that open raw connections of their own, do not go through it. Terminals that were already open must be reopened.
+- A VPN file contains a private key. YCode keeps it in its user data folder and does not sync it.
 - There is no AI tab completion. It needs a model service of its own; an Open VSX extension can add it.
 
 ## How it works
 
-The repository holds only what differs from VS Code: `upstream.json` pins the version, `patches/` and `overlay/` change it, `branding/` has the icons, and `extensions/ycode-agents` is the agent integration. One background process per user runs the engine on `127.0.0.1`, behind a proxy that admits only YCode's own windows.
+The repository holds only what differs from VS Code: `upstream.json` pins the version, `patches/` and `overlay/` change it, `branding/` has the icons, and `extensions/` has the agents, Git and VPN parts. `native/vpn` is the small Go program that runs the tunnel. One background process per user runs the engine on `127.0.0.1`, behind a proxy that admits only YCode's own windows.
 
 ```bash
 npm ci
 npm run typecheck
 npm test
+(cd native/vpn && go test ./...)
 ```
 
 ## License

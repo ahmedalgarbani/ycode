@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildVpn } from './build-vpn.mjs';
 
 const root = path.dirname(import.meta.dirname);
 const target = path.resolve(process.env.YCODE_VSCODE_DIR ?? path.join(root, 'vscode'));
@@ -22,6 +23,8 @@ function fetchUpstream() {
 		console.log(`Fetching VS Code ${upstream.tag}…`);
 		fs.mkdirSync(target, { recursive: true });
 		git('init', '--quiet');
+		// Patches need the line endings of the repository, also on Windows.
+		git('config', 'core.autocrlf', 'false');
 		git('remote', 'add', 'origin', upstream.repository);
 	}
 	const has = () => {
@@ -49,12 +52,17 @@ function applyPatches() {
 	}
 }
 
-function copyExtension() {
-	const name = 'ycode-agents';
-	const destination = path.join(target, 'extensions', name);
-	const generated = new Set(['out', 'dist', 'node_modules']);
-	fs.rmSync(destination, { recursive: true, force: true });
-	fs.cpSync(path.join(root, 'extensions', name), destination, { recursive: true, filter: source => !generated.has(path.basename(source)) });
+function copyExtensions() {
+	const generated = new Set(['out', 'dist', 'node_modules', 'bin']);
+	for (const name of fs.readdirSync(path.join(root, 'extensions'))) {
+		const destination = path.join(target, 'extensions', name);
+		fs.rmSync(destination, { recursive: true, force: true });
+		fs.cpSync(path.join(root, 'extensions', name), destination, { recursive: true, filter: source => !generated.has(path.basename(source)) });
+	}
+}
+
+function copySources() {
+	fs.cpSync(path.join(root, 'overlay', 'src'), path.join(target, 'src'), { recursive: true });
 }
 
 function applyProduct() {
@@ -78,7 +86,9 @@ function applyBranding() {
 
 fetchUpstream();
 applyPatches();
-copyExtension();
+copySources();
+copyExtensions();
+buildVpn(path.join(target, 'extensions', 'ycode-vpn', 'bin'));
 applyProduct();
 applyBranding();
 console.log(`YCode source is ready in ${target}`);

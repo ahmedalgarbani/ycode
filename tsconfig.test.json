@@ -1,5 +1,5 @@
 {
 	"extends": "./tsconfig.json",
-	"compilerOptions": { "types": ["node"], "rootDir": "extensions/ycode-agents", "outDir": ".test-out" },
-	"include": ["extensions/ycode-agents/test", "extensions/ycode-agents/src/conversations"]
+	"compilerOptions": { "types": ["node"], "rootDir": "extensions", "outDir": ".test-out" },
+	"include": ["extensions/ycode-agents/test", "extensions/ycode-agents/src/conversations", "extensions/ycode-git/test", "extensions/ycode-vpn/test"]
 }

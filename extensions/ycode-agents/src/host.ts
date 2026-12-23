@@ -10,7 +10,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as path from 'node:path';
-import { engineEnv, engineExecutable, hostLockPath, hostStatePath } from './paths';
+import { engineEnv, engineExecutable, hostLockPath, hostStatePath, vpnProxy } from './paths';
 import { HostConfig, HostState } from './protocol';
 import { AgentProxy } from './proxy';
 
@@ -94,7 +94,7 @@ class Host {
 		fs.writeFileSync(path.join(config.dataDir, 'ports.json'), JSON.stringify({ proxyPort, enginePort }));
 
 		const environmentId = fs.readFileSync(path.join(config.dataDir, 'userdata', 'environment-id'), 'utf8').trim();
-		const state: HostState = { pid: process.pid, proxyPort, enginePort, secret, environmentId };
+		const state: HostState = { pid: process.pid, proxyPort, enginePort, secret, environmentId, vpn: vpnProxy() };
 		const file = hostStatePath(config.dataDir);
 		fs.rmSync(file, { force: true });
 		fs.writeFileSync(`${file}.tmp`, JSON.stringify(state), { mode: 0o600 });

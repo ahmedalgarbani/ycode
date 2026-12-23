@@ -1,0 +1,795 @@
+{
+  "name": "ycode-git",
+  "displayName": "YCode Git",
+  "description": "Git the way Android Studio does it: a Commit view with changelists and a Git window with branches and log.",
+  "version": "0.2.0",
+  "publisher": "ycode",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.150.0"
+  },
+  "categories": [
+    "SCM Providers"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Git runs programs that a repository configures, so it has to be trusted first."
+    }
+  },
+  "extensionDependencies": [
+    "vscode.git"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension",
+  "contributes": {
+    "configuration": {
+      "title": "Git Layout",
+      "properties": {
+        "ycode.git.layout": {
+          "type": "string",
+          "enum": [
+            "androidStudio",
+            "vscode"
+          ],
+          "enumItemLabels": [
+            "Android Studio",
+            "VS Code"
+          ],
+          "enumDescriptions": [
+            "Commit view with changelists and check boxes, and a Git window with branches and log.",
+            "VS Code's Source Control view with staged changes."
+          ],
+          "default": "androidStudio",
+          "scope": "window",
+          "order": 1,
+          "description": "How Git is shown and controlled."
+        },
+        "ycode.git.androidStudioShortcuts": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "order": 2,
+          "markdownDescription": "Use Android Studio's Git shortcuts: `Ctrl+K` commit, `Ctrl+Shift+K` push, `Ctrl+T` update project (`Cmd` on macOS). **They replace VS Code shortcuts, including every one that starts with `Ctrl+K`.** Only in the Android Studio layout."
+        },
+        "ycode.git.updateMethod": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "merge",
+            "rebase"
+          ],
+          "default": "ask",
+          "scope": "resource",
+          "order": 3,
+          "description": "What Update Project does with incoming changes."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ycode-commit",
+          "title": "Commit",
+          "icon": "media/commit.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "ycode-git-log",
+          "title": "Git",
+          "icon": "media/branch.svg"
+        }
+      ]
+    },
+    "views": {
+      "ycode-commit": [
+        {
+          "id": "ycode.git.commit",
+          "name": "Commit",
+          "type": "webview",
+          "icon": "media/commit.svg",
+          "when": "config.ycode.git.layout == androidStudio",
+          "initialSize": 4
+        },
+        {
+          "id": "ycode.git.stashes",
+          "name": "Stash",
+          "icon": "media/commit.svg",
+          "when": "config.ycode.git.layout == androidStudio",
+          "visibility": "collapsed",
+          "initialSize": 1
+        }
+      ],
+      "ycode-git-log": [
+        {
+          "id": "ycode.git.log",
+          "name": "Log",
+          "type": "webview",
+          "icon": "media/branch.svg",
+          "when": "config.ycode.git.layout == androidStudio"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "ycode.git.stashes",
+        "contents": "No stashed changes."
+      }
+    ],
+    "commands": [
+      {
+        "command": "ycode.git.switchLayout",
+        "title": "Switch Git Layout (Android Studio / VS Code)",
+        "category": "Git",
+        "icon": "$(layout)"
+      },
+      {
+        "command": "ycode.git.openCommit",
+        "title": "Open Commit View",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.branches",
+        "title": "Branches…",
+        "category": "Git",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "ycode.git.update",
+        "title": "Update Project…",
+        "category": "Git",
+        "icon": "$(arrow-down)"
+      },
+      {
+        "command": "ycode.git.push",
+        "title": "Push…",
+        "category": "Git",
+        "icon": "$(repo-push)"
+      },
+      {
+        "command": "ycode.git.fetch",
+        "title": "Fetch",
+        "category": "Git",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "ycode.git.newBranch",
+        "title": "New Branch…",
+        "category": "Git",
+        "icon": "$(add)"
+      },
+      {
+        "command": "ycode.git.refresh",
+        "title": "Refresh",
+        "category": "Git",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ycode.git.selectRepository",
+        "title": "Select Repository…",
+        "category": "Git",
+        "icon": "$(repo)"
+      },
+      {
+        "command": "ycode.git.showHistory",
+        "title": "Show History",
+        "category": "Git",
+        "icon": "$(history)"
+      },
+      {
+        "command": "ycode.git.rollback",
+        "title": "Rollback…",
+        "category": "Git",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "ycode.git.deleteFiles",
+        "title": "Delete…",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.newChangelist",
+        "title": "New Changelist…",
+        "category": "Git",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "ycode.git.moveToChangelist",
+        "title": "Move to Another Changelist…",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.activateChangelist",
+        "title": "Set Active Changelist",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.removeChangelist",
+        "title": "Delete Changelist",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.stashFiles",
+        "title": "Stash Selected Files…",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.stashAll",
+        "title": "Stash All Changes…",
+        "category": "Git",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "ycode.git.applyStash",
+        "title": "Apply Stash",
+        "category": "Git",
+        "icon": "$(check)"
+      },
+      {
+        "command": "ycode.git.popStash",
+        "title": "Pop Stash",
+        "category": "Git",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "ycode.git.dropStash",
+        "title": "Drop Stash…",
+        "category": "Git",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "ycode.git.acceptYours",
+        "title": "Accept Yours",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.acceptTheirs",
+        "title": "Accept Theirs",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.markResolved",
+        "title": "Mark as Resolved",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.openFile",
+        "title": "Open File",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.commit.copyHash",
+        "title": "Copy Revision Number",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.commit.checkout",
+        "title": "Checkout Revision",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.commit.newBranch",
+        "title": "New Branch…",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.commit.newTag",
+        "title": "New Tag…",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.commit.cherryPick",
+        "title": "Cherry-Pick",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.commit.revert",
+        "title": "Revert Commit",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.commit.reset",
+        "title": "Reset Current Branch to Here…",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.commit.undo",
+        "title": "Undo Commit…",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.branch.checkout",
+        "title": "Checkout",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.branch.newBranch",
+        "title": "New Branch from Selected…",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.branch.merge",
+        "title": "Merge into Current",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.branch.rebase",
+        "title": "Rebase Current onto Selected",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.branch.update",
+        "title": "Update",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.branch.rename",
+        "title": "Rename…",
+        "category": "Git"
+      },
+      {
+        "command": "ycode.git.branch.delete",
+        "title": "Delete…",
+        "category": "Git"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "ycode.git.rollback",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.deleteFiles",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.moveToChangelist",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.activateChangelist",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.removeChangelist",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.stashFiles",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.applyStash",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.popStash",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.dropStash",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.acceptYours",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.acceptTheirs",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.markResolved",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.openFile",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.commit.copyHash",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.commit.checkout",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.commit.newBranch",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.commit.newTag",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.commit.cherryPick",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.commit.revert",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.commit.reset",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.commit.undo",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.branch.checkout",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.branch.newBranch",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.branch.merge",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.branch.rebase",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.branch.update",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.branch.rename",
+          "when": "false"
+        },
+        {
+          "command": "ycode.git.branch.delete",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ycode.git.refresh",
+          "when": "view == ycode.git.commit",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ycode.git.rollback",
+          "when": "view == ycode.git.commit",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ycode.git.update",
+          "when": "view == ycode.git.commit",
+          "group": "navigation@3"
+        },
+        {
+          "command": "ycode.git.push",
+          "when": "view == ycode.git.commit",
+          "group": "navigation@4"
+        },
+        {
+          "command": "ycode.git.newChangelist",
+          "when": "view == ycode.git.commit",
+          "group": "1_list@1"
+        },
+        {
+          "command": "ycode.git.stashAll",
+          "when": "view == ycode.git.commit",
+          "group": "1_list@2"
+        },
+        {
+          "command": "ycode.git.branches",
+          "when": "view == ycode.git.commit",
+          "group": "2_repo@1"
+        },
+        {
+          "command": "ycode.git.fetch",
+          "when": "view == ycode.git.commit",
+          "group": "2_repo@2"
+        },
+        {
+          "command": "ycode.git.selectRepository",
+          "when": "view == ycode.git.commit && gitOpenRepositoryCount > 1",
+          "group": "2_repo@3"
+        },
+        {
+          "command": "ycode.git.switchLayout",
+          "when": "view == ycode.git.commit",
+          "group": "3_layout"
+        },
+        {
+          "command": "ycode.git.stashAll",
+          "when": "view == ycode.git.stashes",
+          "group": "navigation"
+        },
+        {
+          "command": "ycode.git.refresh",
+          "when": "view == ycode.git.log",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ycode.git.update",
+          "when": "view == ycode.git.log",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ycode.git.push",
+          "when": "view == ycode.git.log",
+          "group": "navigation@3"
+        },
+        {
+          "command": "ycode.git.newBranch",
+          "when": "view == ycode.git.log",
+          "group": "navigation@4"
+        },
+        {
+          "command": "ycode.git.branches",
+          "when": "view == ycode.git.log",
+          "group": "1_repo@1"
+        },
+        {
+          "command": "ycode.git.fetch",
+          "when": "view == ycode.git.log",
+          "group": "1_repo@2"
+        },
+        {
+          "command": "ycode.git.selectRepository",
+          "when": "view == ycode.git.log && gitOpenRepositoryCount > 1",
+          "group": "1_repo@3"
+        },
+        {
+          "command": "ycode.git.switchLayout",
+          "when": "view == ycode.git.log",
+          "group": "3_layout"
+        },
+        {
+          "command": "ycode.git.switchLayout",
+          "when": "view == workbench.scm",
+          "group": "9_layout"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "ycode.git.applyStash",
+          "when": "viewItem == stash",
+          "group": "inline@1"
+        },
+        {
+          "command": "ycode.git.popStash",
+          "when": "viewItem == stash",
+          "group": "inline@2"
+        },
+        {
+          "command": "ycode.git.dropStash",
+          "when": "viewItem == stash",
+          "group": "inline@3"
+        },
+        {
+          "command": "ycode.git.applyStash",
+          "when": "viewItem == stash",
+          "group": "1_stash@1"
+        },
+        {
+          "command": "ycode.git.popStash",
+          "when": "viewItem == stash",
+          "group": "1_stash@2"
+        },
+        {
+          "command": "ycode.git.dropStash",
+          "when": "viewItem == stash",
+          "group": "1_stash@3"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "ycode.git.rollback",
+          "when": "webviewId == ycode.git.commit && webviewSection == file && kind != untracked",
+          "group": "1_change@1"
+        },
+        {
+          "command": "ycode.git.openFile",
+          "when": "webviewId == ycode.git.commit && webviewSection == file && kind != deleted",
+          "group": "1_change@2"
+        },
+        {
+          "command": "ycode.git.deleteFiles",
+          "when": "webviewId == ycode.git.commit && webviewSection == file && kind != deleted",
+          "group": "1_change@3"
+        },
+        {
+          "command": "ycode.git.moveToChangelist",
+          "when": "webviewId == ycode.git.commit && webviewSection == file && kind != untracked && kind != conflict",
+          "group": "2_list@1"
+        },
+        {
+          "command": "ycode.git.newChangelist",
+          "when": "webviewId == ycode.git.commit && webviewSection == file",
+          "group": "2_list@2"
+        },
+        {
+          "command": "ycode.git.stashFiles",
+          "when": "webviewId == ycode.git.commit && webviewSection == file && kind != conflict",
+          "group": "2_list@3"
+        },
+        {
+          "command": "ycode.git.acceptYours",
+          "when": "webviewId == ycode.git.commit && webviewSection == file && kind == conflict",
+          "group": "0_conflict@1"
+        },
+        {
+          "command": "ycode.git.acceptTheirs",
+          "when": "webviewId == ycode.git.commit && webviewSection == file && kind == conflict",
+          "group": "0_conflict@2"
+        },
+        {
+          "command": "ycode.git.markResolved",
+          "when": "webviewId == ycode.git.commit && webviewSection == file && kind == conflict",
+          "group": "0_conflict@3"
+        },
+        {
+          "command": "ycode.git.activateChangelist",
+          "when": "webviewId == ycode.git.commit && webviewSection == list",
+          "group": "1_list@1"
+        },
+        {
+          "command": "ycode.git.newChangelist",
+          "when": "webviewId == ycode.git.commit && webviewSection == list",
+          "group": "1_list@2"
+        },
+        {
+          "command": "ycode.git.removeChangelist",
+          "when": "webviewId == ycode.git.commit && webviewSection == list && list != Changes",
+          "group": "1_list@3"
+        },
+        {
+          "command": "ycode.git.commit.copyHash",
+          "when": "webviewId == ycode.git.log && webviewSection == commit",
+          "group": "1_copy@1"
+        },
+        {
+          "command": "ycode.git.commit.cherryPick",
+          "when": "webviewId == ycode.git.log && webviewSection == commit",
+          "group": "2_apply@1"
+        },
+        {
+          "command": "ycode.git.commit.checkout",
+          "when": "webviewId == ycode.git.log && webviewSection == commit",
+          "group": "2_apply@2"
+        },
+        {
+          "command": "ycode.git.commit.reset",
+          "when": "webviewId == ycode.git.log && webviewSection == commit",
+          "group": "3_change@1"
+        },
+        {
+          "command": "ycode.git.commit.revert",
+          "when": "webviewId == ycode.git.log && webviewSection == commit",
+          "group": "3_change@2"
+        },
+        {
+          "command": "ycode.git.commit.undo",
+          "when": "webviewId == ycode.git.log && webviewSection == commit && head",
+          "group": "3_change@3"
+        },
+        {
+          "command": "ycode.git.commit.newBranch",
+          "when": "webviewId == ycode.git.log && webviewSection == commit",
+          "group": "4_new@1"
+        },
+        {
+          "command": "ycode.git.commit.newTag",
+          "when": "webviewId == ycode.git.log && webviewSection == commit",
+          "group": "4_new@2"
+        },
+        {
+          "command": "ycode.git.branch.checkout",
+          "when": "webviewId == ycode.git.log && webviewSection == branch && !current",
+          "group": "1_checkout@1"
+        },
+        {
+          "command": "ycode.git.branch.newBranch",
+          "when": "webviewId == ycode.git.log && webviewSection == branch",
+          "group": "1_checkout@2"
+        },
+        {
+          "command": "ycode.git.branch.merge",
+          "when": "webviewId == ycode.git.log && webviewSection == branch && !current",
+          "group": "2_merge@1"
+        },
+        {
+          "command": "ycode.git.branch.rebase",
+          "when": "webviewId == ycode.git.log && webviewSection == branch && !current",
+          "group": "2_merge@2"
+        },
+        {
+          "command": "ycode.git.branch.update",
+          "when": "webviewId == ycode.git.log && webviewSection == branch && upstream",
+          "group": "3_remote@1"
+        },
+        {
+          "command": "ycode.git.push",
+          "when": "webviewId == ycode.git.log && webviewSection == branch && current",
+          "group": "3_remote@2"
+        },
+        {
+          "command": "ycode.git.branch.rename",
+          "when": "webviewId == ycode.git.log && webviewSection == branch && kind == local",
+          "group": "4_edit@1"
+        },
+        {
+          "command": "ycode.git.branch.delete",
+          "when": "webviewId == ycode.git.log && webviewSection == branch && !current",
+          "group": "4_edit@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "ycode.git.showHistory",
+          "when": "config.ycode.git.layout == androidStudio && gitOpenRepositoryCount != 0 && resourceScheme == file",
+          "group": "9_git@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "ycode.git.showHistory",
+          "when": "config.ycode.git.layout == androidStudio && gitOpenRepositoryCount != 0 && resourceScheme == file",
+          "group": "9_git@1"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "ycode.git.openCommit",
+        "key": "ctrl+shift+g",
+        "mac": "ctrl+shift+g",
+        "when": "config.ycode.git.layout == androidStudio"
+      },
+      {
+        "command": "ycode.git.openCommit",
+        "key": "alt+0",
+        "mac": "ctrl+alt+0",
+        "when": "config.ycode.git.layout == androidStudio"
+      },
+      {
+        "command": "ycode.git.log.focus",
+        "key": "alt+9",
+        "mac": "ctrl+alt+9",
+        "when": "config.ycode.git.layout == androidStudio"
+      },
+      {
+        "command": "ycode.git.branches",
+        "key": "ctrl+shift+`",
+        "mac": "ctrl+shift+`",
+        "when": "config.ycode.git.layout == androidStudio && config.ycode.git.androidStudioShortcuts"
+      },
+      {
+        "command": "ycode.git.openCommit",
+        "key": "ctrl+k",
+        "mac": "cmd+k",
+        "when": "config.ycode.git.layout == androidStudio && config.ycode.git.androidStudioShortcuts"
+      },
+      {
+        "command": "ycode.git.push",
+        "key": "ctrl+shift+k",
+        "mac": "cmd+shift+k",
+        "when": "config.ycode.git.layout == androidStudio && config.ycode.git.androidStudioShortcuts"
+      },
+      {
+        "command": "ycode.git.update",
+        "key": "ctrl+t",
+        "mac": "cmd+t",
+        "when": "config.ycode.git.layout == androidStudio && config.ycode.git.androidStudioShortcuts"
+      }
+    ]
+  }
+}

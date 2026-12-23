@@ -1,3 +1,5 @@
+import { ThreadShell } from './engine/wire';
+
 /** Pure model of the engine's thread list. */
 
 export interface Thread {
@@ -16,6 +18,20 @@ export type ThreadPhase = 'attention' | 'running' | 'failed' | 'done';
 
 const RUNNING = new Set(['preparing', 'queued', 'starting', 'running', 'waiting']);
 
+export function toThread(shell: ThreadShell): Thread {
+	return {
+		threadId: shell.id,
+		title: shell.title,
+		status: shell.status,
+		model: shell.modelSelection.model,
+		providerInstanceId: shell.modelSelection.instanceId,
+		waitingForInput: !!shell.pendingRuntimeRequest,
+		settled: shell.settledOverride === 'settled',
+		parentThreadId: shell.lineage.parentThreadId,
+		updatedAt: shell.updatedAt,
+	};
+}
+
 export function threadPhase(thread: Thread): ThreadPhase {
 	if (thread.waitingForInput) {
 		return 'attention';
@@ -24,11 +40,6 @@ export function threadPhase(thread: Thread): ThreadPhase {
 		return 'running';
 	}
 	return thread.status === 'failed' ? 'failed' : 'done';
-}
-
-export function parseThreads(json: string): Thread[] {
-	const value: unknown = JSON.parse(json);
-	return Array.isArray(value) ? value.filter((item): item is Thread => typeof item?.threadId === 'string' && typeof item.title === 'string' && typeof item.status === 'string') : [];
 }
 
 const ORDER: Record<ThreadPhase, number> = { attention: 0, running: 1, failed: 2, done: 2 };
@@ -60,6 +71,3 @@ export function threadChanges(before: ReadonlyMap<string, ThreadPhase>, threads:
 	}
 	return changes;
 }
-
-export const threadPath = (environmentId: string, threadId: string) =>
-	`/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
