@@ -3,7 +3,7 @@ Unofficial test build. Not affiliated with Microsoft, T3 Tools or Google.
 | System | File |
 | --- | --- |
 | **Windows 10/11 (x64)** | `YCodeSetup-x64.exe`, or `YCode-win32-x64.zip` to run without installing |
-| **Linux (x64)** | `YCode-linux-x64.tar.gz`: extract it and run `./ycode` |
+| **Linux (x64)**, Ubuntu 22.04 or newer | `YCode-linux-x64.tar.gz`: extract it and run `./ycode` |
 | **macOS (Apple silicon)** | `YCode-darwin-arm64.zip` |
 
 The files are not signed with a paid certificate, so the system warns you the first time:
