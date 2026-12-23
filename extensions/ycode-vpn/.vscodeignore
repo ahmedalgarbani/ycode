@@ -1,0 +1,6 @@
+.vscode/**
+src/**
+test/**
+out/**
+tsconfig.json
+esbuild.mts

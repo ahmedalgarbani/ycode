@@ -4,5 +4,5 @@
 		"strict": true, "noImplicitOverride": true, "noImplicitReturns": true, "noUnusedLocals": true, "noUnusedParameters": true, "useUnknownInCatchVariables": false,
 		"esModuleInterop": true, "skipLibCheck": true
 	},
-	"include": ["extensions/ycode-agents/src", "extensions/ycode-agents/test", "extensions/ycode-git/src", "extensions/ycode-git/test"]
+	"include": ["extensions/ycode-agents/src", "extensions/ycode-agents/test", "extensions/ycode-git/src", "extensions/ycode-vpn/src", "extensions/ycode-git/test", "extensions/ycode-vpn/test"]
 }

@@ -18,3 +18,19 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+  vpn:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: native/vpn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/vpn/go.mod
+          cache-dependency-path: native/vpn/go.sum
+      - run: go vet ./...
+      - run: go test ./...

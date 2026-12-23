@@ -26,6 +26,10 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=8192
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/vpn/go.mod
+          cache-dependency-path: native/vpn/go.sum
       - run: node scripts/prepare.mjs
       - uses: actions/setup-node@v4
         with:
