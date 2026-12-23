@@ -1,0 +1,56 @@
+diff --git a/src/vs/workbench/browser/layout.ts b/src/vs/workbench/browser/layout.ts
+index c8c2fbad..1aa9ca0a 100644
+--- a/src/vs/workbench/browser/layout.ts
++++ b/src/vs/workbench/browser/layout.ts
+@@ -949,7 +949,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
+ 
+ 		// Auxiliary View to restore
+ 		if (this.isVisible(Parts.AUXILIARYBAR_PART)) {
+-			const viewContainerToRestore = this.storageService.get(AuxiliaryBarPart.activeViewSettingsKey, StorageScope.WORKSPACE, this.viewDescriptorService.getDefaultViewContainer(ViewContainerLocation.AuxiliaryBar)?.id);
++			const viewContainerToRestore = this.storageService.get(AuxiliaryBarPart.activeViewSettingsKey, StorageScope.WORKSPACE, 'workbench.view.extension.ycode-agent');
+ 			if (viewContainerToRestore) {
+ 				this.state.initialization.views.containerToRestore.auxiliaryBar = viewContainerToRestore;
+ 			} else {
+@@ -4135,7 +4135,7 @@ class LayoutStateModel extends Disposable {
+ 		const mainContainerDimension = configuration.mainContainerDimension;
+ 		LayoutStateKeys.SIDEBAR_SIZE.defaultValue = Math.min(300, mainContainerDimension.width / 4);
+ 		LayoutStateKeys.SIDEBAR_HIDDEN.defaultValue = workbenchState === WorkbenchState.EMPTY || auxiliaryBarForceMaximized === true;
+-		LayoutStateKeys.AUXILIARYBAR_SIZE.defaultValue = auxiliaryBarForceMaximized ? Math.max(300, mainContainerDimension.width / 2) : Math.min(300, mainContainerDimension.width / 4);
++		LayoutStateKeys.AUXILIARYBAR_SIZE.defaultValue = auxiliaryBarForceMaximized ? Math.max(300, mainContainerDimension.width / 2) : Math.min(400, mainContainerDimension.width / 3);
+ 		LayoutStateKeys.AUXILIARYBAR_HIDDEN.defaultValue = (() => {
+ 			if (isWeb && !this.environmentService.remoteAuthority) {
+ 				return true; // not required in web if unsupported
+@@ -4231,7 +4231,7 @@ class LayoutStateModel extends Disposable {
+ 		// Restrict auxiliary bar size in case of small window dimensions
+ 		if (this.isNew[StorageScope.WORKSPACE] && configuration.mainContainerDimension.width <= DEFAULT_WORKSPACE_WINDOW_DIMENSIONS.width) {
+ 			this.setInitializationValue(LayoutStateKeys.SIDEBAR_SIZE, Math.min(300, configuration.mainContainerDimension.width / 4));
+-			this.setInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE, Math.min(300, configuration.mainContainerDimension.width / 4));
++			this.setInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE, Math.min(400, configuration.mainContainerDimension.width / 3.5));
+ 		}
+ 	}
+ 
+diff --git a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts b/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
+index 81afad45..ec5fe526 100644
+--- a/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
++++ b/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts
+@@ -2521,7 +2521,7 @@ configurationRegistry.registerConfiguration({
+ 		[ChatAIDisabledSettingId]: {
+ 			type: 'boolean',
+ 			description: nls.localize('chat.disableAIFeatures', "Disable and hide built-in AI features provided by GitHub Copilot, including chat and inline suggestions."),
+-			default: false,
++			default: true,
+ 			scope: ConfigurationScope.WINDOW,
+ 		},
+ 		[ChatConfiguration.CopilotCliCommandEnabled]: {
+diff --git a/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts b/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts
+index 51b9d6b7..57a430cf 100644
+--- a/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts
++++ b/src/vs/workbench/contrib/chat/browser/chatParticipant.contribution.ts
+@@ -66,6 +66,7 @@ const chatViewDescriptor: IViewDescriptor = {
+ 	},
+ 	ctorDescriptor: new SyncDescriptor(ChatViewPane),
+ 	when: ContextKeyExpr.and(
++		ContextKeyExpr.notEquals('config.chat.disableAIFeatures', true),
+ 		// The chat part of an editor window with the Agents view replaces it
+ 		ChatContextKeys.agentsViewActive.negate(),
+ 		ChatContextKeys.accountPolicyGateActive.negate(),

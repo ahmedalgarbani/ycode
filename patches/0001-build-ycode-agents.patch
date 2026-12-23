@@ -1,0 +1,12 @@
+diff --git a/build/gulpfile.extensions.ts b/build/gulpfile.extensions.ts
+index edcd14b7..7dbe28bf 100644
+--- a/build/gulpfile.extensions.ts
++++ b/build/gulpfile.extensions.ts
+@@ -82,6 +82,7 @@ const compilations = [
+ 	'extensions/vscode-colorize-tests/tsconfig.json',
+ 	'extensions/vscode-colorize-perf-tests/tsconfig.json',
+ 	'extensions/vscode-test-resolver/tsconfig.json',
++	'extensions/ycode-agents/tsconfig.json',
+ 
+ 	'.vscode/extensions/vscode-selfhost-test-provider/tsconfig.json',
+ 	'.vscode/extensions/vscode-selfhost-import-aid/tsconfig.json',

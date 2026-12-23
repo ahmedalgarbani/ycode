@@ -1,0 +1,29 @@
+{
+  "name": "YCode",
+  "appearance": "dark",
+  "canvas": "#14161c",
+  "accent": "#8b7bff",
+  "colors": {
+    "surface": "#1b1e26",
+    "surfaceRaised": "#1b1e26",
+    "surfaceOverlay": "#1b1e26",
+    "text": "#d5d7de",
+    "textMuted": "#9095a5",
+    "border": "#262a35",
+    "input": "#323746",
+    "placeholder": "#7d8294",
+    "accentSurface": "#262a35",
+    "messageAction": "#6a58e6",
+    "messageActionForeground": "#ffffff",
+    "messageActionHover": "#5f4dd8",
+    "focus": "#8b7bff",
+    "codeBackground": "#1b1e26",
+    "sidebar": "#101218",
+    "sidebarForeground": "#d5d7de",
+    "sidebarBorder": "#262a35",
+    "sidebarRowHover": "#1b1e26",
+    "sidebarRowActive": "#232733",
+    "sidebarRowSelected": "#2a2f3d",
+    "terminalBackground": "#101218"
+  }
+}

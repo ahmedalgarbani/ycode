@@ -1,0 +1,327 @@
+{
+  "name": "ycode-agents",
+  "displayName": "YCode Agents",
+  "description": "Runs coding agents inside YCode: an agent panel, an agent manager and editor actions.",
+  "version": "0.1.0",
+  "publisher": "ycode",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.150.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "enabledApiProposals": [
+    "contribTitleBar"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Agents run commands in the workspace, so it has to be trusted first."
+    }
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension",
+  "contributes": {
+    "configurationDefaults": {
+      "chat.disableAIFeatures": true,
+      "workbench.colorTheme": "YCode Dark",
+      "workbench.startupEditor": "none"
+    },
+    "themes": [
+      {
+        "id": "YCode Dark",
+        "label": "YCode Dark",
+        "uiTheme": "vs-dark",
+        "path": "./media/ycode-dark.json"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ycode-threads",
+          "title": "Agents",
+          "icon": "media/agents.svg"
+        }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "ycode-agent",
+          "title": "Agent",
+          "icon": "media/agents.svg"
+        }
+      ]
+    },
+    "views": {
+      "ycode-threads": [
+        {
+          "id": "ycode.agents.threads",
+          "name": "Threads",
+          "icon": "media/agents.svg"
+        }
+      ],
+      "ycode-agent": [
+        {
+          "id": "ycode.agents.panel",
+          "name": "Agent",
+          "type": "webview",
+          "icon": "media/agents.svg"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "ycode.agents.threads",
+        "contents": "No agent threads in this workspace yet.\n[New Task](command:ycode.agents.newTask)\n[Open Agent Manager](command:ycode.agents.openManager)\n[Continue a Conversation](command:ycode.agents.continueConversation)\n[Export Conversations](command:ycode.agents.exportConversations)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "ycode.agents.openManager",
+        "title": "Open Agent Manager",
+        "category": "Agents",
+        "icon": "$(organization)"
+      },
+      {
+        "command": "ycode.agents.toggleManager",
+        "title": "Toggle Agent Manager",
+        "category": "Agents",
+        "icon": "$(organization)"
+      },
+      {
+        "command": "ycode.agents.togglePanel",
+        "title": "Toggle Agent Panel",
+        "category": "Agents"
+      },
+      {
+        "command": "ycode.agents.newTask",
+        "title": "New Task",
+        "category": "Agents",
+        "icon": "$(add)"
+      },
+      {
+        "command": "ycode.agents.askSelection",
+        "title": "Ask Agent About This Code",
+        "category": "Agents"
+      },
+      {
+        "command": "ycode.agents.reviewChanges",
+        "title": "Review Changes with Agent",
+        "category": "Agents",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "ycode.agents.exportConversations",
+        "title": "Export Conversations (Antigravity, VS Code, Cursor, T3 Code…)",
+        "category": "Agents",
+        "icon": "$(export)"
+      },
+      {
+        "command": "ycode.agents.continueConversation",
+        "title": "Continue a Conversation from Another Tool",
+        "category": "Agents",
+        "icon": "$(history)"
+      },
+      {
+        "command": "ycode.agents.editRules",
+        "title": "Edit Agent Rules (AGENTS.md)",
+        "category": "Agents"
+      },
+      {
+        "command": "ycode.agents.openThread",
+        "title": "Open Thread",
+        "category": "Agents"
+      },
+      {
+        "command": "ycode.agents.openThreadInManager",
+        "title": "Open in Agent Manager",
+        "category": "Agents",
+        "icon": "$(organization)"
+      },
+      {
+        "command": "ycode.agents.refreshThreads",
+        "title": "Refresh Threads",
+        "category": "Agents",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ycode.agents.openSettings",
+        "title": "Agent Settings",
+        "category": "Agents",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "ycode.agents.restartEngine",
+        "title": "Restart Engine",
+        "category": "Agents"
+      },
+      {
+        "command": "ycode.agents.stopEngine",
+        "title": "Stop Engine",
+        "category": "Agents"
+      },
+      {
+        "command": "ycode.agents.showLog",
+        "title": "Show Log",
+        "category": "Agents"
+      }
+    ],
+    "menus": {
+      "titleBar": [
+        {
+          "command": "ycode.agents.toggleManager",
+          "group": "navigation@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ycode.agents.newTask",
+          "when": "view == ycode.agents.threads",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ycode.agents.refreshThreads",
+          "when": "view == ycode.agents.threads",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ycode.agents.openManager",
+          "when": "view == ycode.agents.threads || view == ycode.agents.panel",
+          "group": "navigation@3"
+        },
+        {
+          "command": "ycode.agents.openSettings",
+          "when": "view == ycode.agents.panel",
+          "group": "navigation@4"
+        },
+        {
+          "command": "ycode.agents.continueConversation",
+          "when": "view == ycode.agents.threads",
+          "group": "2_conversations@1"
+        },
+        {
+          "command": "ycode.agents.exportConversations",
+          "when": "view == ycode.agents.threads",
+          "group": "2_conversations@2"
+        },
+        {
+          "command": "ycode.agents.editRules",
+          "when": "view == ycode.agents.threads",
+          "group": "2_conversations@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "ycode.agents.openThreadInManager",
+          "when": "view == ycode.agents.threads && viewItem == thread",
+          "group": "inline"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "ycode.agents.askSelection",
+          "when": "resourceScheme == file",
+          "group": "1_agents@1"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "ycode.agents.reviewChanges",
+          "when": "scmProvider == git",
+          "group": "navigation@9"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ycode.agents.openThread",
+          "when": "false"
+        },
+        {
+          "command": "ycode.agents.openThreadInManager",
+          "when": "false"
+        },
+        {
+          "command": "ycode.agents.toggleManager",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "ycode.agents.toggleManager",
+        "key": "ctrl+alt+e",
+        "mac": "cmd+alt+e"
+      },
+      {
+        "command": "ycode.agents.togglePanel",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l"
+      },
+      {
+        "command": "ycode.agents.newTask",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n"
+      },
+      {
+        "command": "ycode.agents.askSelection",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "ycode.agents.askSelection",
+        "key": "ctrl+i",
+        "mac": "cmd+i",
+        "when": "editorTextFocus && config.chat.disableAIFeatures"
+      }
+    ],
+    "configuration": {
+      "title": "Agents",
+      "properties": {
+        "ycode.agents.managerLocation": {
+          "type": "string",
+          "enum": [
+            "editor",
+            "window"
+          ],
+          "enumDescriptions": [
+            "Open as an editor in this window.",
+            "Open in a window of its own."
+          ],
+          "default": "editor",
+          "description": "Where the Agent Manager opens."
+        },
+        "ycode.agents.notifications": {
+          "type": "boolean",
+          "default": true,
+          "description": "Notify when an agent finishes, fails or waits for an answer."
+        },
+        "ycode.agents.keepRunning": {
+          "type": "boolean",
+          "default": false,
+          "description": "Keep agents running after the last YCode window closes. Applies the next time the engine is started."
+        },
+        "ycode.agents.engineTelemetry": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Let the T3 Code engine send its usage data to its developers. Applies the next time the engine is started."
+        },
+        "ycode.agents.dataDirectory": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Folder for the engine, threads and settings. Defaults to ~/.ycode/agents. Reload the window after changing it."
+        }
+      }
+    }
+  }
+}

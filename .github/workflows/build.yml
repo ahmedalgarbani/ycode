@@ -1,0 +1,37 @@
+name: Build app
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux-x64 }
+          - { os: windows-latest, target: win32-x64 }
+          - { os: macos-latest, target: darwin-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/prepare.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: vscode/.nvmrc
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev
+      - run: node scripts/build.mjs
+      # tar keeps the executable bits and symlinks that upload-artifact drops.
+      - run: tar -czf YCode-${{ matrix.target }}.tar.gz YCode-${{ matrix.target }}
+        shell: bash
+        working-directory: dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YCode-${{ matrix.target }}
+          path: dist/YCode-${{ matrix.target }}.tar.gz
